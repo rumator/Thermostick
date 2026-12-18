@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>ThermoStick · USB</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#143534;font:16px/1.5 system-ui,sans-serif}main{max-width:1070px;margin:auto;padding:24px}
+header,nav,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}
+strong{font-size:23px;letter-spacing:-1px}svg{vertical-align:middle}button,input,select{font:inherit;color:inherit;background:white;border:1px solid #c7d4cb;border-radius:9px;padding:9px 14px;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{border-color:#006f62}button[aria-pressed=true],.primary{background:#006b5d;color:white;border-color:#006b5d}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #d88a26}small,.hint{color:#486360;font-size:14px;display:block}nav{margin:24px 0 16px}nav button{background:transparent;border-color:transparent}.banner{font-size:14px;background:#ffeac4;border-radius:10px;padding:10px 16px;margin-top:22px}
+.hero,article,aside{border-radius:18px;padding:25px;background:white;border:1px solid #dce4dc;min-width:0}.hero{background:#103c3b;color:white;display:grid;grid-template-columns:1fr 2fr;align-items:center;gap:20px}.hero small{color:#bce5d8}.temp{font-size:clamp(42px,6vw,72px);letter-spacing:-3px;font-weight:600;white-space:nowrap}h1,h2,p{margin:0 0 12px}h1{font-size:26px}h2{font-size:19px}section{margin-bottom:18px}.grid,.cards{display:grid;gap:16px;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}.cards{grid-template-columns:repeat(3,1fr);margin:16px 0}.cards article{padding:18px}.actions{margin:15px 0}fieldset{margin:18px 0 0;padding:16px 0 0;border:0;border-top:1px solid #dce4dc;min-width:0}legend{padding:0 10px 0 0;font-weight:700}label{display:grid;grid-template-columns:1fr 46%;align-items:center;gap:10px;margin-bottom:12px;font-size:15px}label>*{min-width:0}input,select{width:100%;padding:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 monospace;background:#edf4ef;border-radius:10px;padding:14px;max-height:42vh;overflow:auto}aside{position:sticky;top:12px}details{border-top:1px solid #dce4dc;padding:15px 0}summary{cursor:pointer;font-weight:650}details p{margin:10px 0 0}#error{white-space:pre-line;color:#a52a19;font-size:14px}button:disabled{opacity:.52;cursor:default}footer{margin-top:24px;font-size:13px;color:#496763}code{overflow-wrap:anywhere}
+@media(max-width:720px){main{padding:14px}.grid,.cards,.hero{grid-template-columns:1fr}.hero,article,aside{padding:17px}aside{position:static}nav{gap:4px}nav button{padding:8px}label{grid-template-columns:1fr;gap:4px}.cards{gap:8px}.cards article{padding:12px}.temp{font-size:48px}}
+[hidden]{display:none!important}
+#modeHelp{margin:-2px 0 16px;padding:12px 14px;border-left:3px solid #00816e;background:#edf6f1;border-radius:0 9px 9px 0;font-size:14px;color:#234c45}
+#chart{position:relative;cursor:crosshair;touch-action:pan-y;min-width:0}
+#chart svg{display:block}
+#chart:focus-visible{outline:2px solid #ffce76;outline-offset:5px}
+#tip{position:absolute;pointer-events:none;white-space:nowrap;transform:translateY(calc(-100% - 10px));padding:5px 10px;background:#fff9e9;color:#103c3b;box-shadow:0 2px 8px #0003;border-radius:8px;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.plot{min-width:0}.tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:15px 0 8px}
+.tools button{background:#21524e;color:white;border:1px solid #53817a;padding:5px 10px;min-width:36px;font-size:15px;min-height:36px}
+.tools button:hover:enabled{background:#34746a}.tools b{min-width:32px;text-align:center;color:#ffdc95;font-size:14px}
+#chart{user-select:none}#chart.zoomed{cursor:grab}#chart.zoomed:active{cursor:grabbing}
+#period{margin-top:16px;color:#486360;font-size:14px}.cards{margin-top:8px}
+@media(max-width:480px){.hero{padding:14px}.tools{gap:4px}.tools button{padding:4px 7px;min-width:32px;font-size:14px}.plot small{font-size:13px}}
+#events{max-height:360px;overflow:auto;margin:16px 0}.eventRow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:10px 0;border-top:1px solid #dce4dc;font-variant-numeric:tabular-nums}.eventRow span:last-child{font-weight:bold}
+[hidden]{display:none!important}#service{margin-top:16px}#service button{margin:5px 5px 0 0}#erase{color:#982d15}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}nav,button,.actions,.tools,#tip,#marker,.plot>small,#home>article:last-child,footer,#banner{display:none!important}.hero,.cards,.eventRow{break-inside:avoid}.hero{grid-template-columns:1fr 2fr}main{padding:0}}
+#online article,#analysis{margin:14px 0}.cell{border-radius:8px;color:#143534;padding:9px;font-size:13px}#plan label{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0}#plan input{width:auto}#online svg{background:#edf5ee;border-radius:12px}nav{overflow:auto}#online input{max-width:100%}#hist,#heat{max-height:300px;overflow:auto}#profiles{margin:12px 0}
+@media screen{html.dark{filter:invert(.91) hue-rotate(180deg);background:#eee}html.dark svg{filter:hue-rotate(18deg)}}
+#strip{margin-bottom:14px;justify-content:space-between;font-size:14px}meter{accent-color:#006b5d;width:85px}
+#signal{margin-bottom:14px;gap:22px}#lcd{border-radius:8px;width:220px;max-width:100%;display:block;margin:10px 0}
+.hero:fullscreen{overflow:auto;border-radius:0;display:block}.hero:fullscreen>div:first-child{display:none}.hero:fullscreen #chart{max-width:180vh;margin:auto}.hero:fullscreen #chart svg{width:100%;height:auto}
+#notes{margin:12px 0}#notes input{flex:1 1 200px}#notes input:last-child{flex-grow:3}
+</style>
+<main>
+<header><div class="row"><svg width="35" height="42" viewBox="0 0 36 42" aria-hidden="true"><rect width="36" height="42" rx="12" fill="#006b5d"/><path stroke="white" stroke-width="4" stroke-linecap="round" d="M15 10v17M23 13h3M23 20h1"/><circle fill="#f3c662" cx="15" cy="28" r="6"/></svg><strong>ThermoStick</strong></div><div class="row"><button id="cs" lang="cs">Čeština</button><button id="night" aria-label="Theme">◐</button><button id="en" lang="en">English</button></div></header>
+<div id="banner" class="banner"></div><nav></nav>
+<section id="home"></section>
+<section id="config" hidden>
+<div class="grid"><article><h1 id="settings"></h1><p id="intro" class="hint"></p>
+<div class="actions"><button id="import"></button><input id="file" type="file" accept=".txt" hidden><button id="reset"></button></div>
+<div role="status" id="notice"></div><div id="fields"></div><div id="service"></div></article>
+<aside><h2>CONFIG.TXT</h2><p id="how" class="hint"></p><div id="error" role="alert"></div><pre id="preview"></pre><button class="primary" id="save"></button><div class="actions"><button id="clock"></button></div><small id="utc"></small></aside></div>
+</section>
+<section id="manual" hidden><article id="guide"></article></section>
+<section hidden id="online"></section><footer>ThermoStick · FW 2.2.2 · <span id="offline"></span></footer>
+</main>
+<script>
+const schema=[
+['Zařízení','Device'],
+['NAME','ThermoStick_01','Název zařízení','Device name','text'],
+['UNIT','C','Jednotka displeje','Display unit',['C','F']],
+['UTC_OFFSET','+01:00','Posun vůči UTC','UTC offset','zone'],
+['Měření','Recording'],
+['MODE','LOGGER','Provozní režim','Operating mode',['LOGGER','THERMOMETER','MONITOR','BLACKBOX']],
+['INTERVAL','60','Interval měření (s)','Sample interval (s)',[1,86400]],
+['OFFSET','0','Korekce (°C)','Correction (°C)',[-10,10,1]],
+['AUTO_START','NO','Automatický start','Automatic start',true],
+['RESUME','YES','Pokračovat po výpadku','Resume after power loss',true],
+['Paměť','Storage'],
+['MEMORY_MODE','CIRCULAR','Při zaplnění paměti','When memory fills',['CIRCULAR','STOP']],
+['EVENT_LOG','YES','Záznam událostí','Record events',true],
+['Teplotní alarmy','Temperature alarms'],
+['ALARM','YES','Zapnout alarmy','Enable alarms',true],
+['ALARM_LOW','2','Dolní mez (°C)','Low limit (°C)',[-50,100,1]],
+['ALARM_HIGH','8','Horní mez (°C)','High limit (°C)',[-50,100,1]],
+['ALARM_DELAY','300','Zpoždění (s)','Delay (s)',[0,86400]],
+['HYSTERESIS','0.5','Hystereze (°C)','Hysteresis (°C)',[0,20,1]],
+['ALARM_LATCH','YES','Ponechat indikaci alarmu','Latch alarm indication',true],
+['Displej a napájení','Display and power'],
+['DISPLAY','ALWAYS','Displej','Display',['ALWAYS','BUTTON','OFF']],
+['DISPLAY_TIMEOUT','15','Doba po stisku (s)','Button timeout (s)',[1,3600]],
+['DISPLAY_INTERVAL','5','Obnova displeje (s)','Refresh interval (s)',[1,3600]],
+['DISPLAY_ROTATE','NO','Střídat údaje','Rotate readings',true],
+['POWER_MODE','NORMAL','Spotřeba','Power mode',['NORMAL','ECO','PERFORMANCE']],
+['USB','USB'],
+['USB_LOGGING','YES','Měřit při připojení','Log while connected',true],
+['CSV_SEPARATOR','SEMICOLON','Oddělovač polí CSV','CSV field separator',['SEMICOLON','COMMA','TAB']],
+['DECIMAL_SEPARATOR','COMMA','Desetinný oddělovač CSV','CSV decimal separator',['DOT','COMMA']]
+];
+const labels={YES:['Ano','Yes'],NO:['Ne','No'],C:['°C','°C'],F:['°F','°F'],LOGGER:['Záznamník','Logger'],THERMOMETER:['Teploměr','Thermometer'],MONITOR:['Hlídání mezí','Monitor'],BLACKBOX:['Černá skříňka','Black box'],CIRCULAR:['Přepsat nejstarší','Overwrite oldest'],STOP:['Zastavit','Stop'],ALWAYS:['Trvale','Always on'],BUTTON:['Po stisku','On button press'],OFF:['Vypnuto','Off'],NORMAL:['Automatická · USB / ECO','Automatic · USB / Eco'],ECO:['Úsporná','Eco'],PERFORMANCE:['Vysoký výkon','Performance'],SEMICOLON:['Středník','Semicolon'],COMMA:['Čárka','Comma'],DOT:['Tečka','Period'],TAB:['Tabulátor','Tab']};
+const fields=schema.filter(f=>f.length>2),defaults=()=>Object.fromEntries(fields.map(f=>f.slice(0,2)));
+let lang=0,values=defaults(),page=0;
+const t=(cs,en)=>lang?en:cs,choices=a=>a===true?['YES','NO']:Array.isArray(a)&&typeof a[0]==='string'?a:null;
+function spec(a){
+ if(choices(a))return choices(a).map(k=>k+' ('+labels[k][lang]+')').join(', ');
+ if(a==='text')return '1–24 '+t('znaků','characters')+' A–Z a–z 0–9 _ -';
+ if(a==='zone')return '±HH:MM (−12:00 … +14:00)';
+ return a[0]+' … '+a[1]+(a[2]?t(', krok 0.1',', step 0.1'):t(', celé číslo',', integer'));
+}
+const modes={
+ LOGGER:['Ukládá teplotu v nastaveném intervalu. Při zaplnění paměti záznam zastaví nebo přepíše nejstarší vzorky. Alarmy jsou volitelné.','Saves temperature at the selected interval. When memory fills, recording stops or overwrites the oldest samples. Alarms are optional.'],
+ THERMOMETER:['Ukazuje aktuální teplotu bez ukládání historie a bez alarmů. Interval měření určuje, jak často vznikne nová hodnota.','Shows the current temperature without history or alarms. The sample interval determines how often a new reading is taken.'],
+ MONITOR:['Hlídá dolní a horní mez. Po překročení meze po stanovenou dobu vyhlásí alarm. Může ukládat události místo pravidelných vzorků.','Checks the low and high limits. An alarm triggers when a reading stays outside the limits for the specified delay. It can log events instead of regular samples.'],
+ BLACKBOX:['Průběžně přepisuje nejstarší vzorky. Při alarmu uloží ještě 12 vzorků a zastaví záznam. Podržením tlačítka se znovu aktivuje. Alarmy a kruhová paměť jsou v tomto režimu vždy zapnuté.','Continuously overwrites the oldest samples. An alarm keeps the preceding history and 12 more samples, then stops. Hold the button to rearm. Alarms and circular storage are always enabled in this mode.']
+};
+const alarmFields=['ALARM_LOW','ALARM_HIGH','ALARM_DELAY','HYSTERESIS','ALARM_LATCH'];
+function active(k,v){
+ const simple=v.MODE==='THERMOMETER';
+ if(k==='DISPLAY_TIMEOUT')return v.DISPLAY==='BUTTON';
+ if(['DISPLAY_INTERVAL','DISPLAY_ROTATE'].includes(k))return v.DISPLAY!=='OFF';
+ if(k==='ALARM'||k==='MEMORY_MODE')return v.MODE==='LOGGER';
+ if(alarmFields.includes(k))return !simple&&(v.MODE!=='LOGGER'||v.ALARM==='YES');
+ if(['AUTO_START','RESUME','EVENT_LOG'].includes(k))return !simple;
+ if(['CSV_SEPARATOR','DECIMAL_SEPARATOR'].includes(k))return !simple&&(v.MODE!=='MONITOR'||v.EVENT_LOG==='YES');
+ return true;
+}
+function effective(v){
+ const out={...v}, base=defaults();
+ for(const [k] of fields)if(!active(k,v))out[k]=base[k];
+ if(v.MODE==='THERMOMETER')Object.assign(out,{ALARM:'NO',EVENT_LOG:'NO',RESUME:'NO'});
+ return out;
+}
+function errors(v){
+ let e=[];
+ for(let [k,d,c,b,a] of fields){
+  let x=v[k],ok=false;
+  if(typeof x==='string'){
+   if(choices(a))ok=choices(a).includes(x);
+   else if(a==='text')ok=/^[A-Za-z0-9_-]{1,24}$/.test(x);
+   else if(a==='zone')ok=/^[+-]\d\d:[0-5]\d$/.test(x)&&(+x.slice(1,3)*60+ +x.slice(4))<=(x[0]==='+'?840:720);
+   else ok=(a[2]?/^-?\d+(\.\d)?$/:/^\d+$/).test(x)&&x.length<=8&&+x>=a[0]&&+x<=a[1];
+  }
+  if(!ok)e.push(k+' — '+spec(a));
+ }
+ if(+v.ALARM_LOW>=+v.ALARM_HIGH)e.push(t('Dolní mez musí být nižší než horní.','Low limit must be below high limit.'));
+ else if(Math.round(v.HYSTERESIS*10)*2>=Math.round(v.ALARM_HIGH*10)-Math.round(v.ALARM_LOW*10))e.push(t('Dvojnásobek hystereze musí být menší než rozdíl mezí.','Twice the hysteresis must be smaller than the gap between limits.'));
+ if(v.CSV_SEPARATOR===v.DECIMAL_SEPARATOR)e.push(t('Čárku nelze použít jako oba oddělovače CSV.','Choose two different CSV separators.'));
+ return e;
+}
+function config(){
+ const out=effective(values);
+ let lines=['# ThermoStick 2.2.2 | '+t('Návrh konfigurace','Configuration draft'),'# '+t('Uložte jako CONFIG.TXT v UTF-8. Používejte desetinnou tečku.','Save as CONFIG.TXT in UTF-8. Use a decimal point.')];
+ for(let f of schema){
+  if(f.length===2){lines.push('','# === '+f[lang]+' ===');continue}
+  let [k,d,c,b,a]=f;lines.push('# '+t(c,b)+' | '+spec(a)+' | '+t('výchozí','default')+' '+d,k+'='+out[k]);
+ }
+ return lines.join('\r\n')+'\r\n';
+}
+function parse(text){
+ let v=Object.create(null),known=defaults();
+ text.replace(/^\uFEFF/,'').split(/\r?\n/).forEach((raw,i)=>{
+  let l=raw.trim();if(!l||l.startsWith('#'))return;
+  let m=/^([A-Z_]+)\s*=\s*(.*)$/.exec(l);
+  if(!m||!Object.hasOwn(known,m[1])||Object.hasOwn(v,m[1]))throw Error(t('Neplatný, neznámý nebo opakovaný klíč na řádku ','Invalid, unknown or duplicate key on line ')+(i+1));
+  v[m[1]]=m[2].trim();
+ });
+ let e=errors(v);if(e.length)throw Error(e.join('\n'));return v;
+}
+
+let verified,clockSample;
+let runStarts=new Set(),hid,reply,timer,nonce=0,writing=false,live=[],diag=[],localTime=false,compare,rev;
+function crc(buf){
+ let v=-1;
+ for(let b of buf){v^=b;for(let i=8;i--;v=(v>>>1)^(v&1?0xedb88320:0)){}}
+ return ~v>>>0;
+}
+function btn(parent,id,name,fn){
+ let b=document.createElement('button');b.textContent=name;b.id=id;b.onclick=fn;parent.append(b);return b
+}
+async function rpc(op,x=0,y=0,extra=[]){
+ if(reply||!hid?.opened||(op&&verified!==hid))throw Error(t('Připojte HID','Connect HID'));
+ const p=new Uint8Array(64),v=new DataView(p.buffer);
+ p.set([84,83,op,nonce=nonce%255+1]);v.setUint32(4,x,true);v.setUint32(8,y,true);p.set(extra,12);
+ const r=await new Promise((ok,bad)=>{
+  const done=(err,d)=>{clearTimeout(timeout);reply=null;err?bad(err):ok(d)};
+  const timeout=setTimeout(()=>done(Error(t('Bez odpovědi','Timeout'))),3500);
+  reply=d=>{if(d.byteLength===64&&d.getUint16(0)===0x5453&&d.getUint8(3)===p[3])done(null,d)};
+  hid.sendReport(0,p).catch(e=>done(e));
+ });
+ if(r.getUint8(2))throw Error(t('Odmítnuto, kód ','Rejected, code ')+r.getUint8(2));
+ const data=Array.from({length:15},(_,i)=>r.getUint32(4+i*4,true));
+ const [time,,mv,n,flags,g,start,end,opt,up,writes,erases,shocks,pages]=data;
+ if(!op){
+  if(diag.length && data[14]!==diag[13])throw Error(t('Jiné zařízení. Otevřete jeho START.HTM.','Device mismatch. Open its START.HTM.'));
+  verified=hid;clockSample={time,flags}
+ }
+ if(rev==null)rev=g;
+ let temp=r.getInt32(8,true)/10;
+ if(!(flags&0xff00)&&time&&live.at(-1)?.time!==time){live.push({temp,time});if(live.length>300)live.shift()}
+ const state=flags&16?t('Chyba paměti','Storage error'):flags&4?t('Nízké napětí','Low voltage'):flags&8?t('Mimo plán','Outside schedule'):flags&1?'PAUSE':flags&32?'STOP':flags&64?'MONITOR':flags&128?'LIVE':'RUN';
+ displayLive(temp,mv,n,flags,pages,state);
+ put('reading',(flags&0xff00?'ERR':temp.toFixed(1)+' °C')+' · '+state+' · '+mv+' mV');
+ put('liveInfo',n+t(' vzorků',' samples')+' · '+up+' s · '+pages+'/987 · FLASH '+writes+' / '+erases+' · Δ ≥ 1 °C × '+shocks);
+ const a=live.map(q=>q.temp),lo=Math.min(...a),hi=Math.max(...a);
+ $('trace').setAttribute('points',a.map((z,i)=>[i*580/Math.max(1,a.length-1),78-67*(z-lo)/Math.max(.1,hi-lo)]).join(' '));
+ if(!op&&$('plan').dataset.loaded!=='1'){
+  $('plan').dataset.loaded='1';
+  $('compress').checked=!!(opt&1);$('adaptive').checked=!!(opt&2);
+  for(const [id,val] of [['begin',start],['finish',end]])$(id).value=val?new Date(val*1000).toISOString().slice(0,16):'';
+ }
+ return g;
+}
+async function transaction(fn){
+ if(writing)return;
+ writing=true;
+ try{
+  while(reply)await new Promise(r=>setTimeout(r,30));
+  let result=await fn();put('hidMsg',typeof result==='string'?result:t('Hotovo','Done'));if(page===1&&typeof result!=='string')put('notice',t('Nastavení uloženo','Settings saved'));
+ }catch(e){put('hidMsg',e.message);if(page===1)put('notice',e.message)}
+ finally{writing=false}
+}
+function connectPanel(){
+ const panel=$('online');
+ panel.innerHTML='<article><h2>'+t('Živé měření','Live readings')+'</h2><p>'+t('V Chrome nebo Edge vyberte rozhraní HID. Graf uchová posledních 300 bodů po dobu otevření stránky. Data na disku se obnoví až při novém připojení.','Choose the HID interface in Chrome or Edge. The chart keeps the last 300 points while the page is open. Drive files refresh on remount.')+'</p><div class="row" id="controls"></div><p role="status" id="hidMsg"></p><strong id="reading">—</strong><svg viewBox="0 0 580 90" width="100%"><polyline id="trace" fill="none" stroke="#00977a" stroke-width="2"/></svg><small id="liveInfo"></small></article><article id="plan"><h2>'+t('Plán a paměť','Schedule and storage')+'</h2><label>Start UTC <input type="datetime-local" id="begin"></label><label>Stop UTC <input type="datetime-local" id="finish"></label><label><input id="adaptive" type="checkbox">'+t('Zrychlit na 2 min při změně ≥ 1 °C','Sample faster for 2 min after a ≥ 1 °C change')+'</label><label><input id="compress" type="checkbox">'+t('Komprese v režimu záznamníku','Logger compression')+'</label><p>'+t('Při výpadku mohou chybět poslední 4 hodnoty. Prázdné časy vypnou plán. Plán vyžaduje UTC.','Power loss may discard the last 4 values. Empty times disable scheduling. Schedules require UTC.')+'</p></article><article id="health"></article>';
+ const controls=$('controls');
+ btn(controls,'connect',t('Připojit','Connect'),()=>transaction(async()=>{
+  if(!navigator.hid)throw Error('WebHID · Chrome / Edge');
+  const [dev]=await navigator.hid.requestDevice({filters:[{vendorId:0xcafe,productId:0x4075,usagePage:0xff31}]});
+  if(!dev)throw Error('—');
+  return attach(dev);
+ })).className='primary';
+ for(let [op,label] of [[1,'Start'],[2,t('Pauza','Pause')],[3,t('Nastavit čas','Set time')]])btn(controls,'op'+op,label,()=>transaction(()=>rpc(op,Math.floor(Date.now()/1000))));
+ btn($('plan'),'savePlan',t('Uložit plán přes HID','Save schedule via HID'),()=>transaction(()=>{
+  let date=id=>$(id).value?Date.parse($(id).value+'Z')/1000:0;
+  let a=date('begin'),b=date('finish');
+  if([a,b].some(x=>x&&!(x>=978307200&&x<4102444800))||b&&a>=b)throw Error('UTC');
+  return rpc(4,a,b,[+$('compress').checked+2*$('adaptive').checked]);
+ }));
+ btn($('service'),'applyNow',t('Použít nastavení přes HID','Apply settings via HID'),()=>transaction(async()=>{
+  const e=errors(effective(values));if(e.length)throw Error(e[0]);
+  const buf=new TextEncoder().encode(config().split(/\r?\n/).filter(x=>x&&!x.startsWith('#')).join('\n')+'\n');
+  if(buf.length>512)throw Error('512 B');
+  for(let i=0;i<buf.length;i+=52){const part=buf.slice(i,i+52);await rpc(5,i,part.length,part)}
+  rev=await rpc(6,buf.length,crc(buf),new Uint8Array(Uint32Array.of(rev).buffer));
+ })).className='primary';
+ const health=$('health');
+ health.innerHTML='<h2>'+t('Diagnostika při připojení','Diagnostics at mount')+'</h2>';
+ if(diag.length){
+  const [flags,boots,up,w,e,s,pages,seq,opt,start,end,total]=diag;
+  const cause=flags&32?'IWDG':flags&16?'SW':flags&8?'POWER':flags&4?'PIN':'0x'+flags.toString(16);
+  const rows=[[t('Starty / poslední reset','Boots / last reset'),boots+' / '+cause],[t('Běh / od ztráty napájení','Uptime / since power loss'),up+' / '+total+' s'],[t('Zápisy slov / mazání stránek','Word writes / page erases'),w+' / '+e],[t('Stránky / odhad oběhů','Pages / estimated ring passes'),pages+'/987 · '+(seq/988).toFixed(2)],[t('Do zaplnění při pravidelném měření','To capacity at steady cadence'),'≈ '+((987-pages)*(opt&1?126:26)*values.INTERVAL/86400).toFixed(2)+' d'],['Δ ≥ 1 °C',s]];
+  for(const row of rows){let p=document.createElement('p');p.textContent=row.join(' · ');health.append(p)}
+ }
+ health.insertAdjacentHTML('beforeend','<h3>'+t('Výdrž podle naměřeného proudu','Runtime from measured current')+'</h3><div class="row"><input type="number" placeholder="mAh" id="mah"><input type="number" placeholder="µA" id="ua"><output id="life"></output></div>');
+ $('mah').oninput=$('ua').oninput=()=>put('life',$('mah').value>0&&$('ua').value>0?'≈ '+Math.floor(1000*$('mah').value/24/$('ua').value)+' d':'—');
+}
+
+function analytics(files){
+ let panel=document.createElement('article');
+ panel.id='analysis';$('home').querySelector('.cards').after(panel);
+ panel.innerHTML='<details><summary>'+t('Analýza výřezu','Range analysis')+'</summary><p id="mkt"></p><h3>Histogram · °C</h3><div id="hist"></div><h3>'+t('Denní souhrn · minimum / průměr / maximum','Daily summary · min / mean / max')+'</h3><div id="heat" class="row"></div></details>';
+ btn(files,'local',localTime?'UTC':t('Místní čas','Local time'),()=>{localTime=!localTime;render()});
+ btn(files,'rangeCsv',t('Výřez CSV','Range CSV'),()=>{
+  const {times,tags,samples}=recording;
+  let rows=['time;temperature_C'];
+  for(let i=windowStart;i<=+panel.dataset.end;i++)rows.push(stampText(times[i],tags[i],true)+';'+(samples[i]/10).toFixed(1));
+  download('RANGE.CSV',rows.join('\r\n'));
+ });
+ let picker=document.createElement('input');picker.type='file';picker.hidden=true;picker.accept='.csv';picker.id='second';
+ files.append(picker);
+ btn(files,'compare',compare?t('Zrušit porovnání','Remove comparison'):t('Porovnat CSV','Compare CSV'),()=>{if(compare){compare=null;render()}else picker.click()});
+ picker.onchange=async()=>{try{compare=readData(await picker.files[0].text());render()}catch{put('dataError','CSV')}};
+ if(compare)files.append(t('Modře druhá řada podle pořadí vzorků','Blue series aligned by sample index'));
+}
+function analyse(part,start,end,temp){
+ const panel=$('analysis');panel.dataset.end=end;
+ panel.querySelector('summary').onclick=()=>setTimeout(()=>analyse(part,start,end,temp),0);
+ if(!panel.firstChild.open)return;
+ let days=new Map(),bins=new Map(),sum=0;
+ for(let j=0;j<part.length;j++){
+  const i=start+j,x=part[j]/10,k=Math.floor(x);
+  sum+=Math.exp(-10000/(x+273.15));
+  bins.set(k,(bins.get(k)||0)+1);
+  let date=stampText(recording.times[i],recording.tags[i],true).split(' ')[0];
+  const d=days.get(date)||[Infinity,0,-Infinity,0];
+  d[0]=Math.min(d[0],x);d[1]+=x;d[2]=Math.max(d[2],x);d[3]++;
+  days.set(date,d);
+ }
+ put('mkt','MKT ≈ '+(-10000/Math.log(sum/part.length)-273.15).toFixed(2)+' °C · '+t('stejná váha vzorků','equal sample weights')+' · ΔH/R = 10 000 K');
+ $('hist').replaceChildren();$('heat').replaceChildren();
+ for(const [k,n] of [...bins].sort((a,b)=>a[0]-b[0])){
+  let bar=document.createElement('div');bar.style.borderLeft=120*n/part.length+'px solid #22a889';bar.textContent=' '+k+' … '+(k+1)+' °C · '+n;$('hist').append(bar)
+ }
+ for(const [key,[a,b,c,n]] of days){
+  let cell=document.createElement('div');cell.className='cell';cell.style.background='hsl('+Math.max(0,Math.min(230,185-b/n*5))+' 68% 84%)';
+  cell.textContent=key+' · '+[a,b/n,c].map(x=>x.toFixed(1)).join(' / ');$('heat').append(cell)
+ }
+}
+function profiles(){
+ const svc=$('service');
+ try{
+  let saved=JSON.parse(localStorage.getItem('tsProfiles')||'{}');
+  let select=document.createElement('select');select.id='profiles';svc.append(select);
+  const fill=()=>select.replaceChildren(...Object.keys(saved).map(x=>new Option(x,x)));
+  fill();
+  btn(svc,'keep',t('Uložit profil v PC','Save local profile'),()=>{
+   const k=prompt(t('Název profilu','Profile name'))?.trim();if(!k||k==='__proto__'||errors(effective(values)).length)return;
+   saved[k]=config();localStorage.setItem('tsProfiles',JSON.stringify(saved));fill();select.value=k;
+  });
+  btn(svc,'restore',t('Použít profil','Load profile'),()=>{if(select.value){values=parse(saved[select.value]);form()}});
+ }catch{}
+}
+
+let basic=false,step=0;
+function setup(){
+ const b=$('nextStep');
+ if(!b)return;
+ b.hidden=!step;
+ if(step){
+  put('intro',[null,t('1/3 · Pojmenujte zařízení a zvolte jednotku.','1/3 · Name the device and choose units.'),t('2/3 · Zvolte režim měření a interval.','2/3 · Choose mode and interval.'),t('3/3 · Zkontrolujte alarmy a uložte nastavení.','3/3 · Review alarms and save settings.')][step]);
+  b.textContent=step===3?t('Kontrola','Review'):t('Další','Next')
+ }
+}
+function hiddenField(k){
+ if(!basic)return false;
+ const groups=[['NAME','UNIT'],['MODE','INTERVAL','AUTO_START'],['ALARM','ALARM_LOW','ALARM_HIGH']];
+ return !(step?groups[step-1]:groups.flat()).includes(k)
+}
+function disconnected(){
+ clearInterval(timer);verified=hid=null;live=[];
+ put('reading','—');put('liveInfo','');$('trace').setAttribute('points','');
+ $('signal').hidden=true;$('strip').hidden=false;put('hidMsg',t('Odpojeno','Disconnected'))
+}
+async function attach(dev){
+ clearInterval(timer);
+ if(hid?.opened&&hid!==dev)await hid.close();
+ verified=null;hid=dev;live=[];rev=diag[12];$('plan').dataset.loaded='';
+ try{
+  if(!dev.opened)await dev.open();
+  dev.oninputreport=e=>{if(dev===hid)reply?.(e.data)};
+  await rpc(0,1);
+  timer=setInterval(()=>{if(!reply&&!writing)rpc(0,1).catch(e=>{if(hid===dev){disconnected();put('hidMsg',e.message)}})},1000)
+ }catch(e){disconnected();throw e}
+ const {time,flags}=clockSample,utc=Math.floor(Date.now()/1000);
+ if(diag.length===14 && !(flags&20) && utc>=1704067200 && utc<4102444800 && (flags&2 || Math.abs(utc-time)>5)){
+  await rpc(3,utc);
+  return t('Čas nastaven podle PC','Clock set from PC')
+ }
+}
+async function detect(){
+ if(diag.length===14&&navigator.hid?.getDevices&&!hid&&!writing){
+  const devices=(await navigator.hid.getDevices()).filter(d=>d.vendorId===0xcafe&&d.productId===0x4075&&d.collections.some(c=>c.usagePage===0xff31));
+  if(devices.length===1&&!hid)transaction(()=>attach(devices[0]))
+ }
+}
+window.addEventListener('load',detect);
+navigator.hid?.addEventListener?.('connect',detect);
+navigator.hid?.addEventListener?.('disconnect',e=>{if(e.device===hid)disconnected()});
+function detailsLine(el,state,mv,n,pages){
+ el.textContent=state+' · '+t('Napájení','Supply')+' '+(mv||'—')+' mV · '+n+t(' vzorků · Paměť ',' samples · Memory ')+pages+'/987 ';
+ let m=document.createElement('meter');m.max=987;m.value=pages;el.append(m)
+}
+function displayLive(temp,mv,n,flags,pages,state){
+ $('signal').hidden=false;
+ const bad=flags&0xff00,alarm=flags>>>16;
+ let s=bad?'ERR':temp.toFixed(1);
+ detailsLine($('metrics'),'USB · '+(bad?t('Chyba čidla','Sensor error'):state)+(alarm?' · ALARM':'')+(flags&2?' · R':' · UTC'),mv,n,pages);
+ const canvas=$('lcd'),c=canvas.getContext('2d');
+ canvas.setAttribute('aria-label',s+' °C');
+ c.fillStyle=bad||alarm||flags&20?'#ffbf95':'#c3efdb';c.fillRect(0,0,410,118);
+ c.strokeStyle=c.fillStyle='#153735';c.lineWidth=8;c.lineCap='round';
+ let x=16;
+ for(let ch of s){
+  if(ch==='.'){c.fillRect(x-6,95,10,10);x+=14;continue}
+  let mask=({E:121,R:80,'-':64})[ch]??[63,6,91,79,102,109,125,7,127,111][ch];
+  [[0,0,39,0],[44,6,44,37],[44,49,44,80],[0,86,39,86],[-5,49,-5,80],[-5,6,-5,37],[0,43,39,43]].forEach(([a,b,d,e],i)=>{
+   if(mask>>i&1){c.beginPath();c.moveTo(x+a,16+b);c.lineTo(x+d,16+e);c.stroke()}
+  });x+=68
+ }
+ c.font='bold 34px system-ui';c.fillText('°C',347,47)
+}
+function dashboard(files){
+ const home=$('home'),hero=home.querySelector('.hero');
+ home.insertAdjacentHTML('afterbegin','<div id="strip" class="row"></div><article id="signal" class="row" hidden><canvas role="img" width="410" height="118" id="lcd"></canvas><b id="metrics"></b></article>');
+ if(deviceStatus){
+  let err=deviceStatus.match(/(?:SENSOR|STORAGE) ERROR/g);
+  detailsLine($('strip'),t('Snímek','Snapshot')+' · '+(err?err.join(' · '):deviceStatus.split(/\r?\n/)[3]),+deviceStatus.match(/VDD mV = (\d+)/)?.[1],recording?.times.length||0,diag[6]);
+  if(err)$('strip').style.color='#cc5220'
+ }
+ btn($('strip'),'wizard',t('Rychlé nastavení','Quick setup'),()=>{basic=true;step=1;show(1);form();$('NAME').focus()});
+ $('simple')?.remove();
+ $('nextStep')?.remove();
+ $('import').before(btn($('service'),'simple','',()=>{step=0;basic=!basic;refresh()}));
+ $('fields').after(btn($('service'),'nextStep','',()=>{
+  step=(step+1)%4;refresh();
+  if(!step){
+   if($('save').disabled){basic=false;refresh()}
+   $('error').scrollIntoView({block:'center'})
+  }
+ }));
+ $('nextStep').className='primary';
+ btn($('plan'),'rollback',t('Obnovit předchozí konfiguraci','Restore previous configuration'),()=>{
+  if(confirm(t('Obnovit předchozí profil? Po obnovení disk znovu připojte a otevřete nový START.HTM.','Restore the previous profile? Remount and reopen START.HTM afterwards.')))transaction(async()=>{await rpc(7,rev);rev=-1;put('notice',t('Znovu otevřete START.HTM','Reopen START.HTM'))})
+ });
+ btn($('all').parentElement,'fullscreen',t('Celá obrazovka','Full screen')+' ⛶',()=>document.fullscreenElement?document.exitFullscreen():hero.requestFullscreen());
+ if(!recording)return;
+ if(deviceStatus.includes('SENSOR ERROR')){
+  hero.querySelector('.temp').textContent='ERR';
+  hero.querySelector('small').textContent=t('Chyba čidla','Sensor error')
+ }
+ let notes=document.createElement('div');notes.className='row';notes.id='notes';
+ notes.innerHTML='<small>'+t('Jen v tomto prohlížeči','Only in this browser')+'</small><input maxlength="64"><input maxlength="200">';
+ files.after(notes);
+ const sel=$('sessions');
+ let key;
+ function loadNotes(){
+  let i=Number(sel?.value.split(',')[0]||0);
+  key=JSON.stringify(['ThermoStick',deviceStatus.split(/\r?\n/)[1]||'CSV',recording.tags[i],recording.times[i]]);
+  [...notes.querySelectorAll('input')].forEach((el,j)=>{
+   el.placeholder=j?t('Popis','Description'):t('Název záznamu','Recording name');
+   el.value='';
+   try{el.value=localStorage.getItem(key+j)||''}catch{}
+   el.oninput=()=>{try{localStorage.setItem(key+j,el.value)}catch{notes.firstChild.textContent=t('Neuloženo','Unsaved')}}
+  })
+ }
+ sel?.addEventListener('change',loadNotes);loadNotes()
+}
+
+const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
+function download(name,data){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+}
+function refresh(){
+ if($('simple'))put('simple',basic?t('Pokročilé','Advanced'):t('Zjednodušit','Simple'));
+ if(basic)put('intro',t('1. Zadejte název. 2. Zvolte režim, interval a alarmy. 3. Zkontrolujte CONFIG.TXT a uložte nastavení.','1. Name the device. 2. Choose mode, interval and alarms. 3. Review CONFIG.TXT and save settings.'));
+ else put('intro',t('Meze a korekce jsou vždy v °C.','Limits and correction always use °C.'));
+ for(const [k] of fields){
+  const x=$(k);x.disabled=!active(k,values);x.parentElement.hidden=x.disabled||hiddenField(k);
+ }
+ setup();
+ for(const group of $('fields').children)group.hidden=!group.querySelector('label:not([hidden])');
+ $('modeHelp').hidden=hiddenField('MODE');put('modeHelp',modes[values.MODE][lang]);
+ let e=errors(effective(values));put('error',e.join('\n'));$('save').disabled=!!e.length;$('preview').hidden=!!e.length;put('preview',e.length?'':config());
+}
+function form(){
+ let box=$('fields'),group;box.replaceChildren();
+ for(let f of schema){
+  if(f.length===2){group=document.createElement('fieldset');group.innerHTML='<legend>'+f[lang]+'</legend>';box.append(group);continue}
+  let [k,d,c,b,a]=f,opts=choices(a),label=document.createElement('label'),x=document.createElement(opts?'select':'input');
+  if(opts)for(let key of opts)x.add(new Option(labels[key][lang],key));
+  x.id=k;x.value=values[k];x.title=spec(a);x.spellcheck=false;
+  x.oninput=()=>{values[k]=Array.isArray(a)&&a[2]===1?x.value.replace(',','.'):x.value;put('notice','');refresh()};
+  label.append(t(c,b),x);group.append(label);
+  if(k==='MODE'){
+   const help=document.createElement('p');help.id='modeHelp';help.setAttribute('aria-live','polite');
+   x.setAttribute('aria-describedby',help.id);group.append(help);
+  }
+ }
+ refresh();
+}
+function show(i){
+ if(!i && page===1 && recording){page=0;windowStart=zoomLevel=0;render();return}
+ page=i;['home','config','manual','online'].forEach((id,j)=>{$(id).hidden=i!==j;document.querySelector('nav').children[j].setAttribute('aria-pressed',String(i===j))});
+}
+let notices=null,deviceStatus='';
+let windowStart=0,zoomLevel=0,recording=null;
+function decodeStamp(s){
+ if(/^R[0-9A-F]{3}[0-9A-Z]{6}$/.test(s))return [parseInt(s.slice(4),36),s.slice(0,4)];
+ const estimate=/^E0[\dA-F]{8}$/.test(s);
+ if(!estimate&&!/^\d{10}$/.test(s))throw Error();
+ const v=estimate?parseInt(s.slice(1),16):Number(s);
+ if(v>4294967295)throw Error();
+ return [v,estimate?'E':''];
+}
+function stampText(n,tag,full){
+ if(tag.startsWith('R'))return tag+' +'+n+' s';
+ const date=new Date(n*1000);
+ const iso=new Date(n*1000-(localTime?date.getTimezoneOffset()*60000:0)).toISOString();
+ return (tag?'≈ ':'')+(full?iso.slice(0,19).replace('T',' ')+(localTime?' LT':' UTC'):iso.slice(11,19));
+}
+function readData(text){
+ const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+ const match=/^unix_utc_s([;,\t])temp__C$/.exec(lines.shift());
+ if(!match||!lines.length||lines.length>124362)throw Error();
+ const times=[],samples=[],tags=[];
+ for(const line of lines){
+  const pair=line.split(match[1]);
+  if(pair.length!==2||!/^[+-]\d{4}[.,]\d$/.test(pair[1]))throw Error();
+  const [stamp,tag]=decodeStamp(pair[0]),sample=Math.round(Number(pair[1].replace(',','.'))*10);
+  if(stamp>4294967295||sample< -32768||sample>32767||(times.length&&tag===tags.at(-1)&&stamp<=times.at(-1)))throw Error();
+  tags.push(tag);times.push(stamp);samples.push(sample);
+ }
+ return {times,samples,tags};
+}
+function readEvents(text){
+   const lines=text.trimEnd().split(/\r?\n/);
+   const sep=/^unix_utc_s([;,\t])event___\1temp_C$/.exec(lines.shift());
+   if(!sep||lines.length>96)throw Error();
+   return lines.map(line=>{
+    const a=line.split(sep[1]),kind=a[1]?.trim();
+    if(a.length!==3||!['HIGH','LOW','RECOVERY'].includes(kind)||!/^[+-]\d{3}[.,]\d$/.test(a[2]))throw Error();
+    return [stampText(...decodeStamp(a[0]),true),kind,Math.round(Number(a[2].replace(',','.'))*10)];
+   });
+}
+function loadPlot(data){
+ recording=data;windowStart=zoomLevel=0;render();
+}
+
+function render(){
+ document.documentElement.lang=lang?'en':'cs';
+ ['cs','en'].forEach((k,i)=>$(k).setAttribute('aria-pressed',String(i===lang)));
+ put('banner',t('Ukázkový graf · Pro vlastní data načtěte DATA.CSV z disku.','Example chart · Load DATA.CSV from the drive for your own readings.'));
+ let nav=document.querySelector('nav');nav.replaceChildren();
+ [t('Přehled','Overview'),t('Nastavení','Settings'),t('Návod','Guide'),t('Živě','Live')].forEach((n,i)=>{let b=document.createElement('button');b.textContent=n;b.onclick=()=>show(i);nav.append(b)});
+ const samples=recording?.samples||[37,41,38,47,44,50,45,55,52,65,58,62,50,51,42,45,39,50,48,57,51,54,49,46,48];
+ const temp=n=>(n/10).toFixed(1).replace('.',t(',','.'));
+ const last=samples.length-1,spans=[last];
+ if(!recording)spans.push(12,6,2);
+ else while(spans.at(-1)>2)spans.push(Math.max(2,Math.floor(spans.at(-1)/2)));
+ const ext=(arr,fn)=>arr.reduce((a,b)=>fn(a,b));
+ const lo=Math.min(ext(samples,Math.min),compare?ext(compare.samples,Math.min):Infinity),hi=Math.max(ext(samples,Math.max),compare?ext(compare.samples,Math.max):-Infinity);
+ zoomLevel=Math.min(zoomLevel,spans.length-1);
+ const span=()=>spans[zoomLevel],end=()=>windowStart+span();
+ const x=i=>last?590*(i-windowStart)/span():590;
+ const sy=v=>hi===lo?70:110-85*(v-lo)/(hi-lo),y=i=>recording?sy(samples[i]):115-(samples[i]-30)*2.25;
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ function time(i,full=false){
+  if(recording){
+   const j=Math.round(i);
+   return stampText(recording.times[j],recording.tags[j],full);
+  }
+  const m=360+i*15;
+  return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+ }
+ $('home').innerHTML='<div class="hero"><div><small>'+t('Ukázka měření','Sample reading')+'</small><div class="temp">'+temp(samples.at(-1))+' °C</div><small>ThermoStick_01 · 12:00</small></div><div class="plot"><div id="chart" tabindex="0" role="slider" aria-label="'+t('Čas a teplota','Time and temperature')+'" aria-valuemin="0" aria-valuemax="'+(samples.length-1)+'"><output id="tip" hidden></output><svg viewBox="0 0 600 145"  width="100%" aria-hidden="true"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#87e9bc" stop-opacity=".38"/><stop offset="1" stop-color="#87e9bc" stop-opacity="0"/></linearGradient></defs><path d="M0 25H590M0 70H590M0 115H590" stroke="#39615b" stroke-dasharray="4 5"/><rect id="band" fill="#22a889" opacity=".23" width="590"/><path id="secondLine" fill="none" stroke="#77c8ff" stroke-width="2"/><path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="#94ebbb" stroke-width="4" stroke-linejoin="round"/><path id="outside" fill="none" stroke="#ff9475" stroke-width="4" stroke-linecap="round"/><circle id="edge" cx="590" r="6" fill="#ffce76"/><g id="marker" visibility="hidden"><path d="M0 10V115" stroke="#ffce76" stroke-dasharray="4 3" stroke-width="2"/><circle id="point" r="7" stroke="#103c3b" stroke-width="3" fill="#ffce76"/></g><g fill="#c6e5d7" font-size="16"><text id="firstTime" y="142"></text><text id="midTime" x="295" text-anchor="middle" y="142"></text><text id="lastTime" x="590" text-anchor="end" y="142"></text></g></svg></div><div class="tools"><button id="earlier">←</button><button id="later">→</button><button id="out">−</button><b id="scale"></b><button id="in">+</button><button id="all">'+t('Celý záznam','Full range')+'</button></div><small>'+t('Kolečkem měníte měřítko, tažením posouváte čas.','Scroll to zoom and drag to move through time.')+'</small></div></div><div id="period" aria-live="polite"></div><div id="limits"></div><div class="cards">'+['Minimum',t('Průměr','Average'),'Maximum'].map((k,i)=>'<article><small>'+k+'</small><strong id="stat'+i+'"></strong></article>').join('')+'</div><article><h2>'+t('Jak začít','Getting started')+'</h2><p>'+t('Vyberte režim měření a upravte limity. Nastavení si můžete uložit do souboru a příště ho načíst zpět.','Choose a recording mode and adjust limits. Save your settings to a file and load it again later.')+'</p><div class="row"><button id="go" class="primary">'+t('Nastavit měření','Configure recording')+'</button><button id="help">'+t('Otevřít návod','Read guide')+'</button></div></article>';
+ const files=document.createElement('div');files.className='actions';
+ files.innerHTML='<button id="dataOpen">'+t('Načíst DATA.CSV','Open DATA.CSV')+'</button><input id="dataFile" type="file" accept=".csv" hidden><span role="alert" id="dataError"></span>';
+ $('home').querySelector('.cards').after(files);
+ const open=document.createElement('button'),input=document.createElement('input');
+ open.id='eventsOpen';open.textContent=t('Načíst EVENTS.CSV','Open EVENTS.CSV');
+ input.type='file';input.id='eventsFile';input.accept='.csv';input.hidden=true;
+ files.append(open,input);open.onclick=()=>input.click();
+ input.onchange=async()=>{
+  const f=input.files[0];if(!f)return;
+  try{
+   if(f.size>8192)throw Error();
+   notices=readEvents(await f.text());
+   render();
+  }catch{put('dataError',t('Neplatný soubor událostí.','Invalid event file.'));input.value=''}
+ };
+ if(notices){
+  const panel=document.createElement('article');panel.id='events';
+  const kinds={LOW:t('Pod mezí','Low'),HIGH:t('Nad mezí','High'),RECOVERY:t('Návrat do pásma','Recovery')};
+  panel.innerHTML='<h2>'+t('Historie alarmů','Alarm history')+' · '+notices.length+'</h2><small>EVENTS.CSV · UTC / R / ≈</small>';
+  for(const [stamp,kind,n] of [...notices].reverse()){
+   const row=document.createElement('div');row.className='eventRow';
+   for(const v of [stamp,kinds[kind],temp(n)+' °C']){const el=document.createElement('span');el.textContent=v;row.append(el)}
+   panel.append(row);
+  }
+  $('home').querySelector('.cards').after(panel);
+ }
+ $('dataOpen').onclick=()=>$('dataFile').click();
+ $('dataFile').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{
+   if(file.size>2500000)throw Error();
+   const custom=readData(await file.text());deviceStatus='';notices=null;compare=null;runStarts.clear();loadPlot(custom);
+  }catch{put('dataError',t('CSV je prázdné nebo má neplatný formát.','Empty or invalid CSV file.'));e.target.value=''}
+ };
+ if(recording){
+  put('banner',t('Načteno ze souboru DATA.CSV · Čas v UTC. Rozestupy bodů odpovídají pořadí vzorků.','Loaded from DATA.CSV · UTC time. Points are spaced by sample index.'));
+  if(localTime)put('banner',t('Místní čas','Local time'));
+  if(recording.tags.some(Boolean))put('banner',t('R = sekundy od zapnutí · ≈ = dopočítaný čas UTC','R = seconds since power-up · ≈ = estimated UTC'));
+  const meta=document.querySelectorAll('.hero>div:first-child small');
+  meta[0].textContent=t('Poslední vzorek','Last sample');meta[1].textContent=time(last,true);
+  const demo=document.createElement('button');demo.textContent=t('Zpět na ukázku','Use sample data');
+  demo.onclick=()=>loadPlot(null);if(!window.tsSnapshot)files.append(demo);
+ }
+ const chart=$('chart'),tip=$('tip'),marker=$('marker');
+ let index=end(),drag=null;
+ function selectPoint(i){
+  index=clamp(i,windowStart,end());
+  const label=time(index,true)+' · '+temp(samples[index])+' °C';
+  chart.setAttribute('aria-valuenow',index);
+  chart.setAttribute('aria-valuetext',label);
+  marker.setAttribute('visibility','visible');
+  marker.setAttribute('transform','translate('+x(index)+' 0)');
+  $('point').setAttribute('cy',y(index));
+  tip.textContent=label;tip.hidden=false;
+  tip.style.left=Math.max(0,Math.min(chart.clientWidth-tip.offsetWidth,chart.clientWidth*x(index)/600-tip.offsetWidth/2))+'px';
+  tip.style.top=(y(index)/145*100)+'%';
+ }
+ function hide(){tip.hidden=true;marker.setAttribute('visibility','hidden')}
+ function draw(start){
+  windowStart=clamp(Math.round(start),0,last-span());
+  const part=samples.slice(windowStart,end()+1);
+  let path='';
+  const stride=Math.max(1,Math.ceil(part.length/700));
+  for(let i=windowStart;i<=end();i+=stride){
+   let low=i,high=i;
+   for(let j=i+1;j<Math.min(i+stride,end()+1);j++){
+    if(samples[j]<samples[low])low=j;
+    if(samples[j]>samples[high])high=j;
+   }
+   for(const j of new Set([i,low,high,Math.min(i+stride-1,end())].sort((a,b)=>a-b)))
+    path+=(path?'L':'M')+x(j).toFixed(2)+' '+y(j).toFixed(2);
+  }
+  const low=Math.round(+values.ALARM_LOW*10),high=Math.round(+values.ALARM_HIGH*10);
+  let red='',seconds=0,unknown=0;
+  if(recording && effective(values).ALARM==='YES' && values.MODE!=='THERMOMETER' && !errors(effective(values)).length){
+   const out=i=>samples[i]<low||samples[i]>high;
+   for(let i=windowStart;i<end();i++){
+    if(runStarts.has(i+1)||recording.tags[i]!==recording.tags[i+1])continue;
+    const dt=recording.times[i+1]-recording.times[i];
+    if(dt>+values.INTERVAL*1.5){unknown+=dt;continue}
+    if(!out(i))continue;
+    seconds+=dt;
+    red+='M'+x(i).toFixed(2)+' '+y(i).toFixed(2)+'L'+x(i+1).toFixed(2)+' '+y(i+1).toFixed(2);
+   }
+   put('limits',t('Odhad mimo aktuální meze ','Estimate outside current limits ')+temp(low)+' – '+temp(high)+' °C · '+seconds+' s · '+t('vynechané mezery ','excluded gaps ')+unknown+' s');
+  }
+  $('outside').setAttribute('d',red);
+  if(recording){
+   analyse(part,windowStart,end(),temp);
+   if(compare){
+    let d='';
+    for(let i=windowStart;i<=end()&&i<compare.samples.length;i+=stride)d+=(d?'L':'M')+x(i)+' '+sy(compare.samples[i]);
+    $('secondLine').setAttribute('d',d);
+   }
+   if(effective(values).ALARM==='YES'&&high>low){
+    let top=clamp(sy(high),5,115);
+    $('band').setAttribute('y',top);$('band').setAttribute('height',Math.max(0,clamp(sy(low),5,115)-top));
+   }
+  }
+  $('line').setAttribute('d',path);
+  $('area').setAttribute('d',path+'V120H0Z');
+  $('edge').setAttribute('cy',y(end()));
+  put('firstTime',last?time(windowStart):'');put('midTime',span()>1?time(windowStart+span()/2):'');put('lastTime',time(end()));
+  put('period',t('Statistiky za období ','Statistics for ')+time(windowStart,true)+' – '+time(end(),true)+' · '+part.length+t(part.length===3?' vzorky':' vzorků',' samples'));
+  [ext(part,Math.min),part.reduce((a,b)=>a+b)/part.length,ext(part,Math.max)].forEach((v,i)=>put('stat'+i,temp(v)+' °C'));
+  put('scale',(last?Number((last/span()).toFixed(1)):1)+'×');
+  $('earlier').disabled=!windowStart;$('later').disabled=end()===last;
+  $('out').disabled=$('all').disabled=!zoomLevel;$('in').disabled=zoomLevel===spans.length-1;
+  chart.classList.toggle('zoomed',!!zoomLevel);
+  chart.setAttribute('aria-valuemin',windowStart);chart.setAttribute('aria-valuemax',end());
+  selectPoint(index);hide();
+ }
+ function zoom(step,at=.5){
+  const next=clamp(zoomLevel+step,0,spans.length-1);
+  if(next===zoomLevel)return;
+  const anchor=windowStart+at*span();
+  zoomLevel=next;draw(anchor-at*span());
+ }
+ function fraction(e){
+  const rect=chart.getBoundingClientRect();
+  return (e.clientX-rect.left)/rect.width*600/590;
+ }
+ function pick(e){selectPoint(Math.round(windowStart+fraction(e)*span()))}
+ function pan(d){draw(windowStart+d*Math.max(1,Math.floor(span()/3)))}
+ for(const [id,title,action] of [
+  ['earlier',t('Dřívější čas','Earlier'),()=>pan(-1)],
+  ['later',t('Pozdější čas','Later'),()=>pan(1)],
+  ['out',t('Oddálit','Zoom out'),()=>zoom(-1)],
+  ['in',t('Přiblížit','Zoom in'),()=>zoom(1)],
+  ['all',t('Celý záznam','Full range'),()=>zoom(-spans.length)]
+ ]){
+  $(id).title=title;$(id).setAttribute('aria-label',title);$(id).onclick=action;
+ }
+ chart.onwheel=e=>{
+  if(e.ctrlKey||e.metaKey||!e.deltaY||drag)return;
+  const step=Math.sign(-e.deltaY);
+  if(!zoomLevel&&step<0)return;
+  e.preventDefault();zoom(step,clamp(fraction(e),0,1));pick(e);
+ };
+ chart.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return;
+  drag={range:e.shiftKey,id:e.pointerId,x:fraction(e),start:windowStart};chart.setPointerCapture(e.pointerId);pick(e);
+ };
+ chart.onpointermove=e=>{
+  if(!e.isPrimary)return;
+  if(drag&&!drag.range&&drag.id===e.pointerId){
+   const start=clamp(Math.round(drag.start+(drag.x-fraction(e))*span()),0,last-span());
+   if(windowStart!==start)draw(start);
+  }
+  pick(e);
+ };
+ function range(a,b){
+  const n=b-a;if(!n){draw(a);selectPoint(a);return;}
+  if(!spans.includes(n))spans.push(n);
+  spans.sort((x,y)=>y-x);zoomLevel=spans.indexOf(n);draw(a);
+ }
+ chart.onpointerup=e=>{
+  if(drag?.range){
+   const a=clamp(Math.round(windowStart+drag.x*span()),windowStart,end());pick(e);
+   range(Math.min(a,index),Math.max(a,index));
+  }
+ };
+ chart.onlostpointercapture=()=>{drag=null};
+ chart.onpointerleave=e=>{if(e.pointerType!=='touch'&&!drag)hide()};
+ chart.onblur=chart.onpointercancel=()=>{drag=null;hide()};
+ chart.onfocus=()=>selectPoint(index);
+ chart.onkeydown=e=>{
+  if(e.key==='Escape')return hide();
+  const action={'+':'in','=':'in','-':'out','0':'all',PageUp:'earlier',PageDown:'later'}[e.key];
+  if(action){e.preventDefault();$(action).click();selectPoint(index);return}
+  const next={ArrowLeft:index-1,ArrowRight:index+1,ArrowUp:index+1,ArrowDown:index-1,Home:windowStart,End:end()}[e.key];
+  if(next!==undefined){e.preventDefault();selectPoint(next)}
+ };
+ if(recording){
+  analytics(files);
+  const el=document.createElement('select');
+  el.id='sessions';el.add(new Option(t('Souvislé úseky','Continuous runs'),''));
+  let a=0;
+  for(let i=1;i<=samples.length;i++){
+   if(i===samples.length||runStarts.has(i)||recording.tags[i]!=recording.tags[i-1]||recording.times[i]-recording.times[i-1]>1.5*values.INTERVAL){
+    el.add(new Option(time(a,true)+' · '+(i-a),a+','+(i-1)));a=i;
+   }
+  }
+  el.onchange=()=>{if(el.value)range(...el.value.split(',').map(Number));else zoom(-spans.length)};
+  files.append(el);
+  files.append(t('Shift + tažení vybere výřez','Shift + drag to select'));
+ }
+ draw(windowStart);
+ $('go').onclick=()=>show(1);$('help').onclick=()=>show(2);
+ put('settings',t('Nastavení měření','Recording settings'));
+ put('import',t('Načíst CONFIG.TXT','Load CONFIG.TXT'));put('reset',t('Výchozí hodnoty','Reset draft'));
+ put('how',t('Stáhněte soubor a uložte ho do kořenové složky USB. Pozor na příponu (1) v názvu.','Download the file and save it at the root of the USB drive. Remove any (1) suffix.'));
+ put('save',t('Stáhnout CONFIG.TXT','Download CONFIG.TXT'));put('clock',t('Vytvořit TIME.TXT','Create TIME.TXT'));
+ put('utc',t('Použije aktuální čas počítače v UTC. Pro nastavení hodin soubor zkopírujte na disk a vysuňte ho.','Uses the computer clock in UTC. Copy the file to the drive and eject to apply it.'));
+ put('offline',t('Funguje bez internetu','Works offline'));put('notice','');
+ const svc=$('service');
+ svc.innerHTML='<h2>'+t('Údržba přes USB','USB maintenance')+'</h2><p>'+t('Zkopírujte vždy jen jeden soubor na disk a bezpečně vysuňte. Změnu názvu zobrazíte krátkým stiskem. Smazání všech měření a událostí nebo vstup do aktualizace potvrďte do 30 sekund podržením na 2 s. Před smazáním uložte CSV.','Copy one file at a time to the drive and safely eject. Tap to see the new label. Confirm removal of all readings and events or entry to the updater within 30 seconds by holding for 2 s. Back up CSV files before clearing.')+'</p>';
+ function action(parent,id,name,fn){const b=document.createElement('button');b.id=id;b.textContent=name;b.onclick=fn;parent.append(b)}
+ action(svc,'calibrate',t('Spočítat korekci','Calculate correction'),()=>{
+  const number=label=>{const s=prompt(label)?.trim().replace(',','.');return s?Number(s):NaN};
+  const a=number(t('Zobrazená teplota v °C','Displayed reading in °C'));if(!Number.isFinite(a))return;
+  const b=number(t('Referenční teplota v °C','Reference reading in °C'));
+  const v=Number(values.OFFSET)+b-a;
+  if(!Number.isFinite(v)||Math.abs(v)>10)return alert(t('Neplatná korekce','Invalid correction'));
+  values.OFFSET=v.toFixed(1);form();$('OFFSET').focus();
+ });
+ action(svc,'label','LABEL.TXT',()=>{
+  const name=prompt(t('Název disku, 1–11 znaků','Drive label, 1–11 characters'))?.trim().toUpperCase();
+  if(name && /^[A-Z0-9_-]{1,11}$/.test(name)&&name!=='TSUPDATE')download('LABEL.TXT',name);
+  else if(name)alert('A–Z, 0–9, _, - · 1–11');
+ });
+ action(svc,'update','UPDATE.TXT',()=>download('UPDATE.TXT','USB-UPDATER'));
+ action(svc,'erase',t('Smazat historii · CLEAR.TXT','Clear history · CLEAR.TXT'),()=>{
+  if(confirm(t('Stáhnout příkaz k nevratnému smazání historie?','Download a command to permanently erase history?')))download('CLEAR.TXT','ERASE-THERMOSTICK')
+ });
+ if(recording)action(files,'report',t('Tisk / Uložit PDF','Print / Save PDF'),()=>window.print());
+ if(window.tsSnapshot&&!recording){
+  for(const el of document.querySelectorAll('.hero,.cards,#period'))el.hidden=true;
+  put('banner',t('Zatím žádná měření.','No readings yet.'));
+ }
+ let guide=[
+ ['Živě přes USB','Live USB','V Chrome nebo Edge povolte HID na kartě Živě. Otevřete START.HTM z připojeného teploměru. Plán používá UTC. Komprese může při výpadku ztratit až 4 vzorky. Pod 2,2 V se zápis přeruší do 2,4 V.','Open START.HTM from the connected device. Allow HID in Live (Chrome or Edge). Schedules use UTC. Power loss may cost 4 compressed readings. Logging stops below 2.2 V until 2.4 V.'],
+ ['RTC · Windows','RTC · Windows','Po ztrátě času se použije čas vytvoření systémové složky, pokud ji Windows zapíše. UTC_OFFSET musí odpovídat PC včetně letního času. Živě po připojení HID opraví chybějící čas nebo odchylku nad 5 s, pokud to historie dovolí.','After clock loss, Windows folder creation time is used if available. Match UTC_OFFSET to the PC including daylight saving. Live HID corrects missing time or drift over 5 s on connection if history permits.'],
+ ['Po výměně baterie','After replacing the battery','R značí sekundy od zapnutí. Pro dopočet UTC poslední relace zkopírujte nový TIME.TXT, vysuňte a klepněte. Odhad ≈ závisí na době přenosu. Starší relace bez času zůstávají relativní.','R counts seconds since power-up. Copy a fresh TIME.TXT, eject and tap to estimate UTC for the last session. ≈ includes transfer delay. Older untimed sessions stay relative.'],
+ ['Automatická spotřeba','Automatic power','NORMAL s aktivním PC zapne displej trvale. Po asi 5 s bez komunikace přejde do ECO. ECO respektuje nastavení displeje i s PC, PERFORMANCE nepoužívá hluboký spánek. Nabíječku bez dat nelze odlišit od baterie. Při USB_LOGGING=NO se po vysunutí může měření obnovit i s kabelem.','NORMAL keeps the display on with an active PC and enters Eco after about 5 s of inactivity. ECO respects display settings even with a PC. PERFORMANCE skips deep sleep. A charger looks like battery power. With USB_LOGGING=NO sampling may resume after eject while plugged in.'],
+ ['LCD · Hlášení a symboly','LCD · Messages and symbols','8888 se všemi symboly je test při startu. °C/°F značí jednotku. Run značí aktivní záznam, křížek alarm. Obnova řídí střídání teploty, minima a maxima. Restart nebo změna profilu vynuluje statistiku relace.<br><b>Lo / Hi / AvG / bAt</b> · minimum, maximum, průměr, napájení v mV. Baterie svítí pod 2,5 V do návratu na 2,6 V. Samotná baterie značí přerušený zápis.<br><b>PAUS</b> · pauza. <b>FULL</b> · plná paměť, uložte data. <b>UPd</b> · žádost o aktualizaci.<br><b>rtc (rtr)</b> · relativní čas, měření může pokračovat. Prázdný LCD · ověřte režim displeje a napájení.','All segments (8888) light at startup. °C/°F show units. Run means logging, a cross means alarm. Refresh controls rotation of temperature, minimum and maximum. Restart or profile change resets session statistics.<br><b>Lo / Hi / AvG / bAt</b> · minimum, maximum, mean, supply in mV. Battery warning below 2.5 V clears at 2.6 V. Battery alone means writes suspended.<br><b>PAUS</b> · paused. <b>FULL</b> · memory full, save data. <b>UPd</b> · update requested.<br><b>rtc (rtr)</b> · relative time, logging can continue. Blank LCD · check display mode and power.'],
+ ['LCD · Chyby','LCD · Errors','9901 kalibrace ADC · 9902 start ADC · 9903 převod ADC · 9904 čidlo mimo rozsah · 9905 chyba paměti, uložte data · 9906 hodiny nedostupné, nastavte čas.','9901 ADC calibration · 9902 ADC startup · 9903 ADC conversion · 9904 sensor out of range · 9905 storage error, save data · 9906 clock unavailable, set time.'],
+ ['Aktualizace','Firmware update','V nastavení vytvořte UPDATE.TXT, zkopírujte na USB, vysuňte a podržte tlačítko 2 s. Na disk TSUPDATE zkopírujte důvěryhodný FIRMWARE.BIN a vysuňte. Při přerušení připojte znovu a opakujte. Během aktualizace se neměří. CRC neověřuje autora.','Create UPDATE.TXT in Settings, copy to USB, eject and hold for 2 s. Copy trusted FIRMWARE.BIN to TSUPDATE and eject. Reconnect and retry if interrupted. Logging stops during updates. CRC does not authenticate the author.'],
+ ['Data ze záznamníku','Recorder data','DATA.CSV obsahuje teploty v °C. Graf řadí vzorky za sebou i přes pauzy. Další CSV otevřete přímo z PC.','DATA.CSV stores °C. Samples appear consecutively even across pauses. Open other CSV files locally.'],
+ ['Analýza a profily','Analysis and profiles','Porovnání zarovná řady podle pořadí. Průměr a MKT ve výřezu váží každý vzorek stejně. RANGE.CSV je pro tabulkový procesor. Pro nové načtení použijte DATA.CSV. Místní profily a poznámky zůstávají v prohlížeči. Obnovení předchozí konfigurace přes HID vyžaduje dvě platné různé verze. Po obnově disk znovu připojte.','Comparison aligns by sample index. Mean and MKT give each visible sample equal weight. RANGE.CSV is for spreadsheets. Reopen DATA.CSV for import. Local profiles and notes stay in the browser. HID restore requires two distinct valid profiles. Remount after restoring.'],
+ ['Meze v grafu','Chart limits','Oranžová označuje interval po vzorku mimo aktuální meze. Odhad předpokládá stálou teplotu do dalšího vzorku a vynechává mezery delší než 1,5násobek nastaveného intervalu. Historie alarmů se řídí tehdejším nastavením včetně zpoždění. Tisk použije viditelný výřez a celou historii událostí.','Orange marks the interval following an out-of-range reading under current limits. This estimate holds readings until the next sample and excludes gaps over 1.5 times the selected interval. Recorded alarms follow the original settings including delay. Printing uses the visible range and all events.'],
+ ['Graf teploty','Temperature graph','Kolečko nebo +/− mění měřítko. Tažení nebo ←/→ posouvá graf. Klávesa 0 zobrazí vše. Statistika platí pro výřez.','Scroll or use +/− to zoom. Drag or use ←/→ to pan. Press 0 to reset. Statistics cover the visible range.'],
+ ["Žluté tlačítko", "Yellow button", "Rozestup pod 0,42 s. Volba na 7 s. Statistiky vyžadují vzorky.<br><br><b>1×</b> · Aktuální teplota<br><b>2×</b> · Minimum relace<br><b>3×</b> · Maximum relace<br><b>4×</b> · Průměr relace<br><b>5×</b> · Napájecí napětí v mV. Při připojení může pocházet z USB.<br><br>Krátký stisk také potvrdí odeznělý alarm. Po bezpečném vysunutí disku první krátký stisk obnoví USB soubory. Znovu otevřete START.HTM.<br><br>Podržení 2 s pozastaví nebo obnoví záznam, pokud to stav zařízení dovoluje. V režimu Teploměr se pauza nepoužívá.<br><br>Pozor! Po vysunutí s platným CLEAR.TXT nebo UPDATE.TXT potvrdí podržení 2 s během následujících 30 s smazání historie nebo aktualizaci. Pro zrušení krátce stiskněte. Při zapnutí s drženým tlačítkem se spustí aktualizátor TSUPDATE.", "Tap within 0.42 s. Selection lasts 7 s. Statistics require samples.<br><br><b>1×</b> · Current temperature<br><b>2×</b> · Minimum (session)<br><b>3×</b> · Maximum (session)<br><b>4×</b> · Average (session)<br><b>5×</b> · Supply voltage in mV. USB may supply power while connected.<br><br>A tap also acknowledges a cleared alarm. After safe eject, the first tap refreshes the USB files. Reopen START.HTM.<br><br>Hold for 2 s to pause or resume logging when available. Thermometer mode has no pause.<br><br>Caution! After ejecting with a valid CLEAR.TXT or UPDATE.TXT, holding for 2 s within 30 s confirms history erasure or update mode. Tap to cancel. Holding the button during power-up starts the TSUPDATE updater."],
+ ["Smazání souborů z USB", "Deleting USB files", "Smazání kopií na USB zachová měření i profil. Vysuňte a klepnutím obnovte soubory. Disk neformátujte. Historii lze nevratně vymazat příkazem CLEAR.TXT a potvrzením tlačítkem.", "The USB drive shows a snapshot. Deleting files leaves readings and settings intact. Safely eject and tap to regenerate files. Do not format the drive. CLEAR.TXT followed by button confirmation permanently erases history."],
+ ['Historie alarmů','Alarm history','Zapněte záznam událostí. Na přehledu otevřete EVENTS.CSV pro poslední alarmy a návraty do pásma. STATUS.TXT uvádí zvlášť MIN/MAX uložených dat a relace od restartu nebo změny nastavení.','Enable event logging. Open EVENTS.CSV on Overview for recent alarms and recoveries. STATUS.TXT separates recorded MIN/MAX from session extrema since restart or configuration change.'],
+ ['Soubory na USB','USB files','START.HTM obsahuje aplikaci, návod a snímek dat i nastavení. Nahraďte CONFIG.TXT staženým souborem a bezpečně vysuňte.','START.HTM includes the app, guide, data and settings at mount. Replace CONFIG.TXT with the downloaded file and eject safely.'],
+ ['Režimy měření','Operating modes',...([0,1].map(i=>Object.keys(modes).map(k=>'<b>'+labels[k][i]+'</b><br>'+modes[k][i]).join('<br><br>')))],
+ ['Alarmy a paměť','Alarms and memory','Zpoždění určuje dobu mimo rozsah před alarmem. Hystereze určuje, jak daleko se teplota musí vrátit dovnitř rozsahu. Při zaplnění se záznam zastaví nebo přepíše nejstarší stránku vzorků.','Delay sets how long a limit must be exceeded. Hysteresis sets how far the temperature must return inside the limits. Full memory will stop recording or overwrite the oldest page of samples.'],
+ ['Čas a jazyk','Time and language','TIME.TXT přeneste ihned. Seřízení funkčních hodin a opakované uložení stejného profilu zachovají pauzu. Místní čas určuje PC, UTC_OFFSET zůstává v profilu. Jazyk nemění klíče.','Copy TIME.TXT immediately. Clock adjustment and saving the same profile preserve pause. Local time uses the PC zone. UTC_OFFSET stays in the profile. Keys are language independent.'],
+ ['Chyby a obnova','Errors and recovery','Neplatný import návrh nezmění. Opravte chybějící, neznámé nebo duplicitní klíče. Výchozí hodnoty mění jen návrh.','Invalid imports preserve the draft. Fix missing, unknown or duplicate keys. Defaults only reset the draft.'],
+ ];
+ guide.push(['Skrytá nastavení','Hidden settings','Skryté volby zůstanou v návrhu. CONFIG.TXT uloží všech 24 klíčů, pro skryté použije výchozí hodnoty nebo hodnoty režimu.','Hidden fields stay in the draft. CONFIG.TXT saves all 24 keys with default or mode values for hidden fields.']);
+ $('guide').innerHTML='<h1>'+t('Návod k použití','User guide')+'</h1>'+guide.map((f,i)=>'<details '+(!i?'open':'')+'><summary>'+f[lang]+'</summary><p>'+f[lang+2]+'</p></details>').join('')+'<details><summary>'+t('Přehled všech parametrů','All settings')+'</summary>'+fields.map(f=>'<p><code>'+f[0]+'</code> · '+f[2+lang]+'<small>'+spec(f[4])+'</small></p>').join('')+'</details>';
+ connectPanel();profiles();$('night').onclick=()=>document.documentElement.classList.toggle('dark');
+ form();show(page);dashboard(files);refresh();
+ if(recording){
+  const info=document.createElement('h2');
+  info.textContent=(deviceStatus?values.NAME:'DATA.CSV')+' · '+t('Nastavení grafu','Chart settings')+' · '+values.INTERVAL+' s';
+  files.after(info);
+ }
+}
+$('cs').onclick=()=>{lang=0;render()};$('en').onclick=()=>{lang=1;render()};
+$('reset').onclick=()=>{values=defaults();put('notice','');form()};
+$('save').onclick=()=>{if(!errors(effective(values)).length)download('CONFIG.TXT',config())};
+$('clock').onclick=()=>download('TIME.TXT','UTC='+new Date().toISOString().slice(0,19)+'Z\r\n');
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>8192)throw Error(t('Soubor překračuje 8 KiB.','File exceeds 8 KiB.'));
+  values=parse(await f.text());form();put('notice',t('Nastavení načteno.','Settings loaded.'));
+ }catch(err){put('notice',t('Import odmítnut. ','Import rejected. ')+err.message)}
+ e.target.value='';
+};
+if(window.tsSnapshot){
+ const [data,runs,stats,status]=window.tsSnapshot.split("~");runStarts=new Set(runs.trim().split(/\s+/).map(Number));diag=stats.trim().split(/\s+/).map(Number);deviceStatus=status||"";
+ const [cfg,csv,events]=data.trim().split(/(?=unix_utc_s[;,\t])/);
+ values=parse(cfg.trim());
+ if(csv.trim().includes('\n'))recording=readData(csv.trim());
+ notices=readEvents(events.trim());
+}
+render();
+</script></html>

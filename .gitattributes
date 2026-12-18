@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bin binary
+*.BIN binary
+*.png binary
+*.csv -text
+USB/* -text
+*.hex -text
+USB/CONFIG.TXT whitespace=cr-at-eol
+*.hex whitespace=cr-at-eol
+*.csv whitespace=cr-at-eol

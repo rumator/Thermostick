@@ -1,0 +1,62 @@
+# ThermoStick 2.2.2 | Návrh konfigurace
+# Uložte jako CONFIG.TXT v UTF-8. Používejte desetinnou tečku.
+
+# === Zařízení ===
+# Název zařízení | 1–24 znaků A–Z a–z 0–9 _ - | výchozí ThermoStick_01
+NAME=ThermoStick_01
+# Jednotka displeje | C (°C), F (°F) | výchozí C
+UNIT=C
+# Posun vůči UTC | ±HH:MM (−12:00 … +14:00) | výchozí +01:00
+UTC_OFFSET=+01:00
+
+# === Měření ===
+# Provozní režim | LOGGER (Záznamník), THERMOMETER (Teploměr), MONITOR (Hlídání mezí), BLACKBOX (Černá skříňka) | výchozí LOGGER
+MODE=LOGGER
+# Interval měření (s) | 1 … 86400, celé číslo | výchozí 60
+INTERVAL=60
+# Korekce (°C) | -10 … 10, krok 0.1 | výchozí 0
+OFFSET=0
+# Automatický start | YES (Ano), NO (Ne) | výchozí NO
+AUTO_START=NO
+# Pokračovat po výpadku | YES (Ano), NO (Ne) | výchozí YES
+RESUME=YES
+
+# === Paměť ===
+# Při zaplnění paměti | CIRCULAR (Přepsat nejstarší), STOP (Zastavit) | výchozí CIRCULAR
+MEMORY_MODE=CIRCULAR
+# Záznam událostí | YES (Ano), NO (Ne) | výchozí YES
+EVENT_LOG=YES
+
+# === Teplotní alarmy ===
+# Zapnout alarmy | YES (Ano), NO (Ne) | výchozí YES
+ALARM=YES
+# Dolní mez (°C) | -50 … 100, krok 0.1 | výchozí 2
+ALARM_LOW=2
+# Horní mez (°C) | -50 … 100, krok 0.1 | výchozí 8
+ALARM_HIGH=8
+# Zpoždění (s) | 0 … 86400, celé číslo | výchozí 300
+ALARM_DELAY=300
+# Hystereze (°C) | 0 … 20, krok 0.1 | výchozí 0.5
+HYSTERESIS=0.5
+# Ponechat indikaci alarmu | YES (Ano), NO (Ne) | výchozí YES
+ALARM_LATCH=YES
+
+# === Displej a napájení ===
+# Displej | ALWAYS (Trvale), BUTTON (Po stisku), OFF (Vypnuto) | výchozí ALWAYS
+DISPLAY=ALWAYS
+# Doba po stisku (s) | 1 … 3600, celé číslo | výchozí 15
+DISPLAY_TIMEOUT=15
+# Obnova displeje (s) | 1 … 3600, celé číslo | výchozí 5
+DISPLAY_INTERVAL=5
+# Střídat údaje | YES (Ano), NO (Ne) | výchozí NO
+DISPLAY_ROTATE=NO
+# Spotřeba | NORMAL (Automatická · USB / ECO), ECO (Úsporná), PERFORMANCE (Vysoký výkon) | výchozí NORMAL
+POWER_MODE=NORMAL
+
+# === USB ===
+# Měřit při připojení | YES (Ano), NO (Ne) | výchozí YES
+USB_LOGGING=YES
+# Oddělovač polí CSV | SEMICOLON (Středník), COMMA (Čárka), TAB (Tabulátor) | výchozí SEMICOLON
+CSV_SEPARATOR=SEMICOLON
+# Desetinný oddělovač CSV | DOT (Tečka), COMMA (Čárka) | výchozí COMMA
+DECIMAL_SEPARATOR=COMMA
