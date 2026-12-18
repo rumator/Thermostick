@@ -25,6 +25,7 @@ python tests/run.py
 python tools/release.py
 $chrome = "C:/Program Files/Google/Chrome/Application/chrome.exe"
 python tests/browser.py $chrome
+python board/test_update.py $chrome
 python board/test_snapshot.py $chrome artifacts/snapshot.htm
 python board/test_live.py $chrome artifacts/snapshot.htm
 python board/test_panel.py $chrome artifacts/snapshot.htm
@@ -32,7 +33,7 @@ python board/test_panel.py $chrome artifacts/snapshot.htm
 
 The ARM suite builds its own simulated disk and synthetic data before the browser tests. It exercises boot, ADC, LCD, clock recovery, FAT writes, interrupted updates, corruption and power cuts. Browser tests use local pages and mock HID. None of these commands programs a physical device.
 
-For an intentional release, review the version strings, paths and linker limits. Run `python tools/release.py --write` to regenerate the two-range HEX and SHA256SUMS from the reviewed image. Then repeat verification. The application in 2.2.3 uses 53,637 of 53,760 bytes. Check size after every UI edit.
+For an intentional release, review the version strings, paths and linker limits. Run `python tools/release.py --write` to regenerate the factory HEX, migration HEX and SHA256SUMS from the reviewed image. Then repeat verification. The application in 2.4.4 uses 56,287 of 67,584 bytes across the code and web sections. They have separate linker limits of 39,552 and 28,032 bytes. Check size after every UI edit.
 
 ## Hardware checks
 

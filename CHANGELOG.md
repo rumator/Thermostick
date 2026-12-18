@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.4.4 · Thermometer startup
+
+- Start in Thermometer mode when no profile is saved. Blink the temperature unit without taking extra readings in ECO.
+- Keep recording stopped after clearing history, including across restarts, until the user starts a recording.
+
+## 2.4.3 · Offline guide
+
+- Organize the Czech and English guide into six searchable groups and identify the device as ThermoStick in connection controls.
+
+## 2.4.2 · Dashboard
+
+- Refresh the offline dashboard, chart and navigation in both languages.
+
+## 2.4.1 · LCD and time
+
+- Show local time on seven taps and storage usage to one decimal place on eight taps. Apply the Prague daylight saving option to both LCD time and Windows clock recovery. Keep CSV time in UTC.
+
+## 2.4.0 · Two-stage USB recovery
+
+- Stage A restores stage B from LOADER.BIN. Stage B restores the app from FIRMWARE.BIN.
+- Added separate startup counters, long-hold recovery, tap to leave, voltage gating, version negotiation and retry.
+- Migration requires SWD once. Export CSV first. The new layout clears logs, events and run state. The migration HEX skips service and settings pages.
+- The recording limit is now 19,942 regular samples or up to 96,642 compressed samples.
+
+## 2.3.0 · Development
+
+- Added readable UTC fields to both CSV files and optional Prague summer-time conversion for Windows clock recovery.
+- Added seven-tap UTC and eight-tap storage displays, DEVICE.JSON diagnostics and a confirmed HID restart.
+- Moved all USB controls to START.HTM over WebHID. File contents no longer trigger commands at eject.
+- Added TSU2 firmware selection, direct transfer and offline recovery. Legacy loaders need a one-time SWD migration.
+- Verified Chrome reports against emulated ARM code. Physical board validation is pending.
+
 ## 2.2.3 · Development
 
 - Display the current operating mode with PROFILE on startup, configuration changes and six taps.

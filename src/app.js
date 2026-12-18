@@ -4,7 +4,7 @@ function download(name,data){
 }
 function refresh(){
  if($('simple'))put('simple',basic?t('Pokročilé','Advanced'):t('Zjednodušit','Simple'));
- if(basic)put('intro',t('1. Zadejte název. 2. Zvolte režim, interval a alarmy. 3. Zkontrolujte CONFIG.TXT a uložte nastavení.','1. Name the device. 2. Choose mode, interval and alarms. 3. Review CONFIG.TXT and save settings.'));
+ if(basic)put('intro',t('1. Zadejte název. 2. Zvolte režim, interval a alarmy. 3. Zkontrolujte návrh a uložte nastavení.','1. Name the device. 2. Choose mode, interval and alarms. 3. Review draft and save settings.'));
  else put('intro',t('Meze a korekce jsou vždy v °C.','Limits and correction always use °C.'));
  for(const [k] of fields){
   const x=$(k);x.disabled=!active(k,values);x.parentElement.hidden=x.disabled||hiddenField(k);
@@ -30,7 +30,12 @@ function form(){
  }
  refresh();
 }
+try{document.documentElement.classList.toggle('dark',localStorage.tsTheme==='dark')}catch{}
+function icon(path){
+ return '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'
+}
 function show(i){
+ $('banner').hidden=!!i;
  if(!i && page===1 && recording){page=0;windowStart=zoomLevel=0;render();return}
  page=i;['home','config','manual','online'].forEach((id,j)=>{$(id).hidden=i!==j;document.querySelector('nav').children[j].setAttribute('aria-pressed',String(i===j))});
 }
@@ -50,8 +55,20 @@ function stampText(n,tag,full){
  const iso=new Date(n*1000-(localTime?date.getTimezoneOffset()*60000:0)).toISOString();
  return (tag?'≈ ':'')+(full?iso.slice(0,19).replace('T',' ')+(localTime?' LT':' UTC'):iso.slice(11,19));
 }
-function readData(text){
+function csvLines(text){
  const lines=text.replace(/^\uFEFF/,'').trimEnd().split(/\r?\n/);
+ const m=/([;,\t])utc_time_yyyy_mm_dd$/.exec(lines[0]);
+ if(!m)return lines;
+ return lines.map(line=>{
+  // The snapshot removes trailing whitespace, including a final empty TSV field.
+  if(m[1]==='\t' && line.startsWith('R') && line.split('\t').length===lines[0].split('\t').length-1)return line;
+  const i=line.lastIndexOf(m[1]);
+  if(i<0)throw Error();
+  return line.slice(0,i)
+ })
+}
+function readData(text){
+ const lines=csvLines(text);
  const match=/^unix_utc_s([;,\t])temp__C$/.exec(lines.shift());
  if(!match||!lines.length||lines.length>124362)throw Error();
  const times=[],samples=[],tags=[];
@@ -65,7 +82,7 @@ function readData(text){
  return {times,samples,tags};
 }
 function readEvents(text){
-   const lines=text.trimEnd().split(/\r?\n/);
+   const lines=csvLines(text);
    const sep=/^unix_utc_s([;,\t])event___\1temp_C$/.exec(lines.shift());
    if(!sep||lines.length>96)throw Error();
    return lines.map(line=>{
@@ -83,7 +100,7 @@ function render(){
  ['cs','en'].forEach((k,i)=>$(k).setAttribute('aria-pressed',String(i===lang)));
  put('banner',t('Ukázkový graf · Pro vlastní data načtěte DATA.CSV z disku.','Example chart · Load DATA.CSV from the drive for your own readings.'));
  let nav=document.querySelector('nav');nav.replaceChildren();
- [t('Přehled','Overview'),t('Nastavení','Settings'),t('Návod','Guide'),t('Živě','Live')].forEach((n,i)=>{let b=document.createElement('button');b.textContent=n;b.onclick=()=>show(i);nav.append(b)});
+ [t('Přehled','Overview'),t('Nastavení','Settings'),t('Návod','Guide'),t('Živě','Live')].forEach((n,i)=>{let b=document.createElement('button');b.innerHTML=icon(['M3 4v16h18M6 14l5-6 4 4 6-7','M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0','M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14','M2 12h5l3-9 4 18 3-9h5'][i])+n;b.onclick=()=>show(i);nav.append(b)});
  const samples=recording?.samples||[37,41,38,47,44,50,45,55,52,65,58,62,50,51,42,45,39,50,48,57,51,54,49,46,48];
  const temp=n=>(n/10).toFixed(1).replace('.',t(',','.'));
  const last=samples.length-1,spans=[last];
@@ -94,7 +111,7 @@ function render(){
  zoomLevel=Math.min(zoomLevel,spans.length-1);
  const span=()=>spans[zoomLevel],end=()=>windowStart+span();
  const x=i=>last?590*(i-windowStart)/span():590;
- const sy=v=>hi===lo?70:110-85*(v-lo)/(hi-lo),y=i=>recording?sy(samples[i]):115-(samples[i]-30)*2.25;
+ const sy=v=>hi===lo?67.5:110-85*(v-lo)/(hi-lo),y=i=>sy(samples[i]);
  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
  function time(i,full=false){
   if(recording){
@@ -104,7 +121,7 @@ function render(){
   const m=360+i*15;
   return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  }
- $('home').innerHTML='<div class="hero"><div><small>'+t('Ukázka měření','Sample reading')+'</small><div class="temp">'+temp(samples.at(-1))+' °C</div><small>ThermoStick_01 · 12:00</small></div><div class="plot"><div id="chart" tabindex="0" role="slider" aria-label="'+t('Čas a teplota','Time and temperature')+'" aria-valuemin="0" aria-valuemax="'+(samples.length-1)+'"><output id="tip" hidden></output><svg viewBox="0 0 600 145"  width="100%" aria-hidden="true"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#87e9bc" stop-opacity=".38"/><stop offset="1" stop-color="#87e9bc" stop-opacity="0"/></linearGradient></defs><path d="M0 25H590M0 70H590M0 115H590" stroke="#39615b" stroke-dasharray="4 5"/><rect id="band" fill="#22a889" opacity=".23" width="590"/><path id="secondLine" fill="none" stroke="#77c8ff" stroke-width="2"/><path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="#94ebbb" stroke-width="4" stroke-linejoin="round"/><path id="outside" fill="none" stroke="#ff9475" stroke-width="4" stroke-linecap="round"/><circle id="edge" cx="590" r="6" fill="#ffce76"/><g id="marker" visibility="hidden"><path d="M0 10V115" stroke="#ffce76" stroke-dasharray="4 3" stroke-width="2"/><circle id="point" r="7" stroke="#103c3b" stroke-width="3" fill="#ffce76"/></g><g fill="#c6e5d7" font-size="16"><text id="firstTime" y="142"></text><text id="midTime" x="295" text-anchor="middle" y="142"></text><text id="lastTime" x="590" text-anchor="end" y="142"></text></g></svg></div><div class="tools"><button id="earlier">←</button><button id="later">→</button><button id="out">−</button><b id="scale"></b><button id="in">+</button><button id="all">'+t('Celý záznam','Full range')+'</button></div><small>'+t('Kolečkem měníte měřítko, tažením posouváte čas.','Scroll to zoom and drag to move through time.')+'</small></div></div><div id="period" aria-live="polite"></div><div id="limits"></div><div class="cards">'+['Minimum',t('Průměr','Average'),'Maximum'].map((k,i)=>'<article><small>'+k+'</small><strong id="stat'+i+'"></strong></article>').join('')+'</div><article><h2>'+t('Jak začít','Getting started')+'</h2><p>'+t('Vyberte režim měření a upravte limity. Nastavení si můžete uložit do souboru a příště ho načíst zpět.','Choose a recording mode and adjust limits. Save your settings to a file and load it again later.')+'</p><div class="row"><button id="go" class="primary">'+t('Nastavit měření','Configure recording')+'</button><button id="help">'+t('Otevřít návod','Read guide')+'</button></div></article>';
+ $('home').innerHTML='<div class="hero"><div><small>'+t('Ukázka měření','Sample reading')+'</small><div class="temp">'+temp(samples.at(-1))+'<span> °C</span></div><small>ThermoStick_01 · 12:00</small></div><div class="plot"><div id="chart" tabindex="0" role="slider" aria-label="'+t('Čas a teplota','Time and temperature')+'" aria-valuemin="0" aria-valuemax="'+(samples.length-1)+'"><output id="tip" hidden></output><svg viewBox="0 0 600 145"  width="100%" aria-hidden="true"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#43e9c2" stop-opacity=".38"/><stop offset="1" stop-color="#43e9c2" stop-opacity="0"/></linearGradient></defs><path d="M0 25H590M0 67.5H590M0 110H590" stroke="#426071" stroke-dasharray="4 5"/><rect id="band" fill="#22a889" opacity=".23" width="590"/><path id="secondLine" fill="none" stroke="#77c8ff" stroke-width="2"/><path id="area" fill="url(#fill)"/><path id="line" fill="none" stroke="#58ebc6" stroke-width="3" stroke-linejoin="round"/><path id="outside" fill="none" stroke="#ff9475" stroke-width="4" stroke-linecap="round"/><circle id="edge" cx="590" r="6" fill="#ffd080"/><g id="marker" visibility="hidden"><path d="M0 10V115" stroke="#ffd080" stroke-dasharray="4 3" stroke-width="2"/><circle id="point" r="7" stroke="#103c3b" stroke-width="3" fill="#ffd080"/></g><g fill="#bdd2e2" font-size="16"><g text-anchor="end" dominant-baseline="middle" class="axis">'+(hi===lo?[.5]:hi-lo<2?[0,1]:[0,.5,1]).map(f=>'<text x="-7" y="'+(25+85*f)+'">'+temp(hi-f*(hi-lo))+'</text>').join('')+'</g><text id="firstTime"  y="142"></text><text id="midTime" x="295" text-anchor="middle" y="142"></text><text id="lastTime" x="590" text-anchor="end" y="142"></text></g></svg></div><div class="tools"><button id="earlier">←</button><button id="later">→</button><button id="out">−</button><b id="scale"></b><button id="in">+</button><button id="all">'+t('Celý záznam','Full range')+'</button></div><small>'+t('Kolečkem měníte měřítko, tažením posouváte čas.','Scroll to zoom and drag to move through time.')+'</small></div></div><div id="period" aria-live="polite"></div><div id="limits"></div><div class="cards">'+['Minimum',t('Průměr','Average'),'Maximum'].map((k,i)=>'<article>'+icon(['M12 3v18m-7-7 7 7 7-7','M2 13h5l3-8 4 14 3-6h5','M12 21V3m-7 7 7-7 7 7'][i])+'<small>'+k+'</small><strong id="stat'+i+'"></strong></article>').join('')+'</div><article><h2>'+t('Jak začít','Getting started')+'</h2><p>'+t('Vyberte režim měření a upravte limity. Nastavení si můžete uložit do souboru a příště ho načíst zpět.','Choose a recording mode and adjust limits. Save your settings to a file and load it again later.')+'</p><div class="row"><button id="go" class="primary">'+t('Nastavit měření','Configure recording')+'</button><button id="help">'+t('Otevřít návod','Read guide')+'</button></div></article>';
  const files=document.createElement('div');files.className='actions';
  files.innerHTML='<button id="dataOpen">'+t('Načíst DATA.CSV','Open DATA.CSV')+'</button><input id="dataFile" type="file" accept=".csv" hidden><span role="alert" id="dataError"></span>';
  $('home').querySelector('.cards').after(files);
@@ -147,6 +164,10 @@ function render(){
   meta[0].textContent=t('Poslední vzorek','Last sample');meta[1].textContent=time(last,true);
   const demo=document.createElement('button');demo.textContent=t('Zpět na ukázku','Use sample data');
   demo.onclick=()=>loadPlot(null);if(!window.tsSnapshot)files.append(demo);
+ }
+ $('night').title=t('Změnit motiv','Change theme');
+ for(const [id,cs,en] of [['earlier','Dříve','Earlier'],['later','Později','Later'],['in','Přiblížit','Zoom in'],['out','Oddálit','Zoom out']]){
+  $(id).title=t(cs,en);$(id).setAttribute('aria-label',t(cs,en))
  }
  const chart=$('chart'),tip=$('tip'),marker=$('marker');
  let index=end(),drag=null;
@@ -294,14 +315,15 @@ function render(){
  }
  draw(windowStart);
  $('go').onclick=()=>show(1);$('help').onclick=()=>show(2);
+ put('previewLabel',t('Náhled profilu','Profile preview'));
  put('settings',t('Nastavení měření','Recording settings'));
- put('import',t('Načíst CONFIG.TXT','Load CONFIG.TXT'));put('reset',t('Výchozí hodnoty','Reset draft'));
- put('how',t('Stáhněte soubor a uložte ho do kořenové složky USB. Pozor na příponu (1) v názvu.','Download the file and save it at the root of the USB drive. Remove any (1) suffix.'));
- put('save',t('Stáhnout CONFIG.TXT','Download CONFIG.TXT'));put('clock',t('Vytvořit TIME.TXT','Create TIME.TXT'));
- put('utc',t('Použije aktuální čas počítače v UTC. Pro nastavení hodin soubor zkopírujte na disk a vysuňte ho.','Uses the computer clock in UTC. Copy the file to the drive and eject to apply it.'));
+ put('reset',t('Výchozí hodnoty','Reset draft'));
+ put('how',t('Připojte ThermoStick přes USB.','Connect ThermoStick via USB.'));
+ put('save',t('Uložit do zařízení','Save to device'));put('clock',t('Nastavit čas','Set time'));
+ put('utc','UTC · PC');
  put('offline',t('Funguje bez internetu','Works offline'));put('notice','');
  const svc=$('service');
- svc.innerHTML='<h2>'+t('Údržba přes USB','USB maintenance')+'</h2><p>'+t('Zkopírujte vždy jen jeden soubor na disk a bezpečně vysuňte. Změnu názvu zobrazíte krátkým stiskem. Smazání všech měření a událostí nebo vstup do aktualizace potvrďte do 30 sekund podržením na 2 s. Před smazáním uložte CSV.','Copy one file at a time to the drive and safely eject. Tap to see the new label. Confirm removal of all readings and events or entry to the updater within 30 seconds by holding for 2 s. Back up CSV files before clearing.')+'</p>';
+ svc.innerHTML='<h2>'+t('Údržba přes USB','USB maintenance')+'</h2>';
  function action(parent,id,name,fn){const b=document.createElement('button');b.id=id;b.textContent=name;b.onclick=fn;parent.append(b)}
  action(svc,'calibrate',t('Spočítat korekci','Calculate correction'),()=>{
   const number=label=>{const s=prompt(label)?.trim().replace(',','.');return s?Number(s):NaN};
@@ -311,44 +333,53 @@ function render(){
   if(!Number.isFinite(v)||Math.abs(v)>10)return alert(t('Neplatná korekce','Invalid correction'));
   values.OFFSET=v.toFixed(1);form();$('OFFSET').focus();
  });
- action(svc,'label','LABEL.TXT',()=>{
+ action(svc,'label',t('Přejmenovat disk','Rename drive'),()=>{
   const name=prompt(t('Název disku, 1–11 znaků','Drive label, 1–11 characters'))?.trim().toUpperCase();
-  if(name && /^[A-Z0-9_-]{1,11}$/.test(name)&&name!=='TSUPDATE')download('LABEL.TXT',name);
+  if(name && /^[A-Z0-9_-]{1,11}$/.test(name)&&name!=='TSUPDATE')transaction(async()=>{await rpc(8,diag[13],name.length,new TextEncoder().encode(name));return t('Uloženo. Obnovte disk.','Saved. Remount drive.')});
   else if(name)alert('A–Z, 0–9, _, - · 1–11');
  });
- action(svc,'update','UPDATE.TXT',()=>download('UPDATE.TXT','USB-UPDATER'));
- action(svc,'erase',t('Smazat historii · CLEAR.TXT','Clear history · CLEAR.TXT'),()=>{
-  if(confirm(t('Stáhnout příkaz k nevratnému smazání historie?','Download a command to permanently erase history?')))download('CLEAR.TXT','ERASE-THERMOSTICK')
+ action(svc,'erase',t('Smazat historii','Clear history'),()=>{
+  if(diag.length!==14)return alert('USB / START.HTM');
+  if(confirm(t('Nenávratně smazat všechna měření a události? Uložte si CSV.','Permanently clear readings and events? Save CSV first.')))transaction(async()=>{await rpc(9,diag[13],0x32555354);return 'Restart'})
  });
+ const fwInput=document.createElement('input'),status=document.createElement('p');
+ fwInput.type='file';fwInput.setAttribute('aria-label','FIRMWARE.BIN / LOADER.BIN');fwInput.accept='.bin';fwInput.id='firmware';status.role='status';
+ svc.append(document.createElement('hr'),t('Aktualizace firmwaru','Firmware update')+' · '+(deviceStatus.match(/Boot A\/B [^\r\n]+/)?.[0]||'USB'),fwInput);
+ svc.querySelector('h2').after(btn(svc,'linkUSB',t('Připojit ThermoStick','Connect ThermoStick'),()=>$('connect').click()));
+ let pkg;
+ const start=btn(svc,'update',t('Aktualizovat','Update'),()=>transaction(async()=>{
+  if(diag.length!==14)throw Error('USB / START.HTM');
+  if(!pkg||!confirm(pkg.loader?t('Aktualizovat zavaděč B? Neodpojujte USB.','Update loader B? Keep USB connected.'):t('Nainstalovat vybraný firmware? USB neodpojujte.','Install selected firmware? Keep USB connected.')))return;
+  await rpc(pkg.loader?12:10,diag[13],0x32555354);
+  fwInput.disabled=start.disabled=$('cs').disabled=$('en').disabled=true;go.hidden=false;
+  status.textContent=t('Počkejte na TSUPDATE a povolte přenos.','Wait for TSUPDATE and allow transfer.');
+ }));
+ const go=btn(svc,'transfer',t('Povolit přenos','Allow transfer'),async()=>{
+  go.disabled=true;
+  try{await transferFW(pkg,status,diag[13]);go.hidden=true}
+  catch(e){status.textContent=e.message+' · TSUPDATE / START.HTM'}
+  finally{go.disabled=false}
+ });
+ svc.append(status);go.hidden=true;start.disabled=true;
+ fwInput.onchange=async()=>{
+  start.disabled=fwInput.disabled=true;pkg=null;
+  try{pkg=await packageFW(fwInput.files[0]);status.textContent=(pkg.loader?'LOADER B':'APP')+' · CRC OK · '+pkg.sum.toString(16);start.disabled=false}
+  catch(e){status.textContent=e.message}
+  finally{fwInput.disabled=false}
+ };
+
+
+
  if(recording)action(files,'report',t('Tisk / Uložit PDF','Print / Save PDF'),()=>window.print());
  if(window.tsSnapshot&&!recording){
   for(const el of document.querySelectorAll('.hero,.cards,#period'))el.hidden=true;
   put('banner',t('Zatím žádná měření.','No readings yet.'));
  }
- let guide=[
- ['Živě přes USB','Live USB','V Chrome nebo Edge povolte HID na kartě Živě. Otevřete START.HTM z připojeného teploměru. Plán používá UTC. Komprese může při výpadku ztratit až 4 vzorky. Pod 2,2 V se zápis přeruší do 2,4 V.','Open START.HTM from the connected device. Allow HID in Live (Chrome or Edge). Schedules use UTC. Power loss may cost 4 compressed readings. Logging stops below 2.2 V until 2.4 V.'],
- ['RTC · Windows','RTC · Windows','Po ztrátě času se použije čas vytvoření systémové složky, pokud ji Windows zapíše. UTC_OFFSET musí odpovídat PC včetně letního času. Živě po připojení HID opraví chybějící čas nebo odchylku nad 5 s, pokud to historie dovolí.','After clock loss, Windows folder creation time is used if available. Match UTC_OFFSET to the PC including daylight saving. Live HID corrects missing time or drift over 5 s on connection if history permits.'],
- ['Po výměně baterie','After replacing the battery','R značí sekundy od zapnutí. Pro dopočet UTC poslední relace zkopírujte nový TIME.TXT, vysuňte a klepněte. Odhad ≈ závisí na době přenosu. Starší relace bez času zůstávají relativní.','R counts seconds since power-up. Copy a fresh TIME.TXT, eject and tap to estimate UTC for the last session. ≈ includes transfer delay. Older untimed sessions stay relative.'],
- ['Automatická spotřeba','Automatic power','NORMAL s PC rozsvítí LCD, po 5 s klidu přejde do ECO. ECO ctí režim LCD. PERFORMANCE nespí hluboce. Nabíječka se chová jako baterie. USB_LOGGING=NO po vysunutí dovolí měřit.','NORMAL keeps LCD on with PC, then ECO after 5 s idle. ECO follows LCD settings. PERFORMANCE skips deep sleep. Chargers act like batteries. USB_LOGGING=NO allows logging after eject.'],
- ['LCD · Hlášení a symboly','LCD · Messages and symbols','8888 se všemi symboly je test při startu. °C/°F značí jednotku. Run = záznam. Při hlídání mezí ✓ = vzorek v normě, blikající × = prodleva, × = alarm nebo jeho paměť. PROFILE po startu, změně nastavení nebo 6 stiscích. LoG = záznamník, tHr = teploměr, ALr = hlídání mezí, bLAC = černá skříňka. Obnova řídí střídání teploty, minima a maxima. Restart nebo změna profilu vynuluje statistiku relace.<br><b>Lo / Hi / AvG / bAt</b> · minimum, maximum, průměr, napájení v mV. Baterie svítí pod 2,5 V do návratu na 2,6 V. Samotná baterie značí přerušený zápis.<br><b>PAUS</b> · pauza. <b>FULL</b> · plná paměť, uložte data. <b>UPd</b> · žádost o aktualizaci.<br><b>rtc (rtr)</b> · relativní čas, měření může pokračovat. Prázdný LCD · ověřte režim displeje a napájení.','All segments (8888) light at startup. °C/°F show units. Run = logging. With limits on, ✓ = sample OK, flashing × = delay, × = active or latched alarm. PROFILE at startup, after configuration or 6 taps. LoG = Logger, tHr = Thermometer, ALr = Monitor, bLAC = Black box. Refresh controls rotation of temperature, minimum and maximum. Restart or profile change resets session statistics.<br><b>Lo / Hi / AvG / bAt</b> · minimum, maximum, mean, supply in mV. Battery warning below 2.5 V clears at 2.6 V. Battery alone means writes suspended.<br><b>PAUS</b> · paused. <b>FULL</b> · memory full, save data. <b>UPd</b> · update requested.<br><b>rtc (rtr)</b> · relative time, logging can continue. Blank LCD · check display mode and power.'],
- ['LCD · Chyby','LCD · Errors','9901 kalibrace ADC · 9902 start ADC · 9903 převod ADC · 9904 čidlo mimo rozsah · 9905 chyba paměti, uložte data · 9906 hodiny nedostupné, nastavte čas.','9901 ADC calibration · 9902 ADC startup · 9903 ADC conversion · 9904 sensor out of range · 9905 storage error, save data · 9906 clock unavailable, set time.'],
- ['Aktualizace','Firmware update','V nastavení vytvořte UPDATE.TXT, zkopírujte na USB, vysuňte a podržte tlačítko 2 s. Na disk TSUPDATE zkopírujte důvěryhodný FIRMWARE.BIN a vysuňte. Při přerušení připojte znovu a opakujte. Během aktualizace se neměří. CRC neověřuje autora.','Create UPDATE.TXT in Settings, copy to USB, eject and hold for 2 s. Copy trusted FIRMWARE.BIN to TSUPDATE and eject. Reconnect and retry if interrupted. Logging stops during updates. CRC does not authenticate the author.'],
- ['Data ze záznamníku','Recorder data','DATA.CSV obsahuje teploty v °C. Graf řadí vzorky za sebou i přes pauzy. Další CSV otevřete přímo z PC.','DATA.CSV stores °C. Samples appear consecutively even across pauses. Open other CSV files locally.'],
- ['Analýza a profily','Analysis and profiles','Porovnání podle pořadí, průměr a MKT ve výřezu se stejnou váhou vzorků. RANGE.CSV pro tabulky, DATA.CSV pro import. Profily a poznámky zůstávají v prohlížeči. Obnova HID vyžaduje dvě různé platné verze. Pak disk znovu připojte.','Compare by index. Mean and MKT weight visible samples equally. RANGE.CSV for spreadsheets, DATA.CSV for import. Profiles and notes stay in browser. HID restore needs two distinct valid profiles. Remount afterwards.'],
- ['Meze v grafu','Chart limits','Oranžová označuje interval po vzorku mimo aktuální meze. Odhad předpokládá stálou teplotu do dalšího vzorku a vynechává mezery delší než 1,5násobek nastaveného intervalu. Historie alarmů se řídí tehdejším nastavením včetně zpoždění. Tisk použije viditelný výřez a celou historii událostí.','Orange marks the interval following an out-of-range reading under current limits. This estimate holds readings until the next sample and excludes gaps over 1.5 times the selected interval. Recorded alarms follow the original settings including delay. Printing uses the visible range and all events.'],
- ['Graf teploty','Temperature graph','Kolečko nebo +/− mění měřítko. Tažení nebo ←/→ posouvá graf. Klávesa 0 zobrazí vše. Statistika platí pro výřez.','Scroll or use +/− to zoom. Drag or use ←/→ to pan. Press 0 to reset. Statistics cover the visible range.'],
- ["Žluté tlačítko", "Yellow button", "Rozestup pod 0,42 s. Volba na 7 s. Statistiky vyžadují vzorky.<br><br><b>1×</b> · Aktuální teplota<br><b>2×</b> · Minimum relace<br><b>3×</b> · Maximum relace<br><b>4×</b> · Průměr relace<br><b>5×</b> · Napájení v mV (i USB)<br><b>6×</b> · Aktivní režim<br><br>Krátký stisk také potvrdí odeznělý alarm. Po bezpečném vysunutí disku první krátký stisk obnoví USB soubory. Znovu otevřete START.HTM.<br><br>Podržení 2 s pozastaví nebo obnoví záznam, pokud to stav zařízení dovoluje. V režimu Teploměr se pauza nepoužívá.<br><br>Pozor! Po vysunutí s platným CLEAR.TXT nebo UPDATE.TXT potvrdí podržení 2 s během následujících 30 s smazání historie nebo aktualizaci. Pro zrušení krátce stiskněte. Při zapnutí s drženým tlačítkem se spustí aktualizátor TSUPDATE.", "Tap within 0.42 s. Selection lasts 7 s. Statistics require samples.<br><br><b>1×</b> · Current temperature<br><b>2×</b> · Minimum (session)<br><b>3×</b> · Maximum (session)<br><b>4×</b> · Average (session)<br><b>5×</b> · Supply in mV (including USB)<br><b>6×</b> · Active mode<br><br>A tap also acknowledges a cleared alarm. After safe eject, the first tap refreshes the USB files. Reopen START.HTM.<br><br>Hold for 2 s to pause or resume logging when available. Thermometer mode has no pause.<br><br>Caution! After ejecting with a valid CLEAR.TXT or UPDATE.TXT, holding for 2 s within 30 s confirms history erasure or update mode. Tap to cancel. Holding the button during power-up starts the TSUPDATE updater."],
- ["Smazání souborů z USB", "Deleting USB files", "Smazání kopií na USB zachová měření i profil. Vysuňte a klepnutím obnovte soubory. Disk neformátujte. Historii lze nevratně vymazat příkazem CLEAR.TXT a potvrzením tlačítkem.", "The USB drive shows a snapshot. Deleting files leaves readings and settings intact. Safely eject and tap to regenerate files. Do not format the drive. CLEAR.TXT followed by button confirmation permanently erases history."],
- ['Historie alarmů','Alarm history','Zapněte události a v Přehledu načtěte EVENTS.CSV. STATUS.TXT uvádí MIN/MAX dat i relace.','Enable events and load EVENTS.CSV in Overview. STATUS.TXT gives log and session MIN/MAX.'],
- ['Soubory na USB','USB files','START.HTM obsahuje návod a snímek dat. Nahraďte CONFIG.TXT a bezpečně vysuňte.','START.HTM includes help and a snapshot. Replace CONFIG.TXT and safely eject.'],
- ['Režimy měření','Operating modes',...([0,1].map(i=>Object.keys(modes).map(k=>'<b>'+labels[k][i]+'</b><br>'+modes[k][i]).join('<br><br>')))],
- ['Alarmy a paměť','Alarms and memory','Zpoždění = doba mimo meze. Hystereze = přesah zpět do pásma. Plná paměť zastaví záznam nebo přepíše nejstarší stránku.','Delay = time outside limits. Hysteresis = margin back inside. Full memory stops logging or overwrites the oldest page.'],
- ['Čas a jazyk','Time and language','TIME.TXT přeneste ihned. Seřízení času i stejný profil zachovají pauzu. Graf používá pásmo PC. Klíče se nepřekládají.','Copy TIME.TXT promptly. Sync and unchanged profiles preserve pause. Charts use PC time. Keys stay in English.'],
- ['Chyby a obnova','Errors and recovery','Chybný import zachová návrh. Opravte chybějící, neznámé či duplicitní klíče. Výchozí hodnoty mění jen návrh.','Invalid import keeps draft. Fix missing, unknown or duplicate keys. Defaults only reset draft.'],
- ];
- guide.push(['Skrytá nastavení','Hidden settings','Skryté volby zůstanou v návrhu. CONFIG.TXT uloží všech 24 klíčů, pro skryté použije výchozí hodnoty nebo hodnoty režimu.','Hidden fields stay in the draft. CONFIG.TXT saves all 24 keys with default or mode values for hidden fields.']);
- $('guide').innerHTML='<h1>'+t('Návod k použití','User guide')+'</h1>'+guide.map((f,i)=>'<details '+(!i?'open':'')+'><summary>'+f[lang]+'</summary><p>'+f[lang+2]+'</p></details>').join('')+'<details><summary>'+t('Přehled všech parametrů','All settings')+'</summary>'+fields.map(f=>'<p><code>'+f[0]+'</code> · '+f[2+lang]+'<small>'+spec(f[4])+'</small></p>').join('')+'</details>';
- connectPanel();profiles();$('night').onclick=()=>document.documentElement.classList.toggle('dark');
+ guidePage();
+ connectPanel();profiles();$('night').onclick=()=>{
+ const dark=document.documentElement.classList.toggle('dark');
+ try{localStorage.tsTheme=dark?'dark':'light'}catch{}
+ };
  form();show(page);dashboard(files);refresh();
  if(recording){
   const info=document.createElement('h2');
@@ -358,17 +389,8 @@ function render(){
 }
 $('cs').onclick=()=>{lang=0;render()};$('en').onclick=()=>{lang=1;render()};
 $('reset').onclick=()=>{values=defaults();put('notice','');form()};
-$('save').onclick=()=>{if(!errors(effective(values)).length)download('CONFIG.TXT',config())};
-$('clock').onclick=()=>download('TIME.TXT','UTC='+new Date().toISOString().slice(0,19)+'Z\r\n');
-$('import').onclick=()=>$('file').click();
-$('file').onchange=async e=>{
- let f=e.target.files[0];if(!f)return;
- try{
-  if(f.size>8192)throw Error(t('Soubor překračuje 8 KiB.','File exceeds 8 KiB.'));
-  values=parse(await f.text());form();put('notice',t('Nastavení načteno.','Settings loaded.'));
- }catch(err){put('notice',t('Import odmítnut. ','Import rejected. ')+err.message)}
- e.target.value='';
-};
+$('save').onclick=()=>$('applyNow').click();
+$('clock').onclick=()=>transaction(async()=>{await rpc(3,Math.floor(Date.now()/1000));return t('Čas nastaven','Time set')});
 if(window.tsSnapshot){
  const [data,runs,stats,status]=window.tsSnapshot.split("~");runStarts=new Set(runs.trim().split(/\s+/).map(Number));diag=stats.trim().split(/\s+/).map(Number);deviceStatus=status||"";
  const [cfg,csv,events]=data.trim().split(/(?=unix_utc_s[;,\t])/);

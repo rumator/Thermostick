@@ -86,7 +86,7 @@ static bool command(ts_msc *m,const uint8_t *cb){
     }
     default:return fail(m,5,0x20);
     }
-#ifdef TS_USB_PROBE
+#if defined(TS_USB_PROBE) || defined(TS_BOOT)
     if(c[0]==0x1a)p[2]=128;
     if(c[0]==0x5a)p[3]=128;
 #endif

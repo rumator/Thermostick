@@ -14,7 +14,7 @@ static uint32_t mounted_generation,previous,next_sample,wake_until;
 #include "service.inc"
 static bool lcd_ok,paused,low;
 static int32_t sum;
-static unsigned screen,until,taps,deadline,armed;
+static unsigned screen,until,taps,deadline;
 
 static unsigned pressed,stable,attached,show_label,label_until,fast_until;
 static void flush_samples(void){
@@ -74,25 +74,7 @@ static void sample_due(uint32_t utc,int32_t t){
  if(!ts_update_bounds(&logbook,before,t,&view.minimum,&view.maximum))fault();
  if(tail && !--view.post){finished=true;paused=true;flush_samples();checkpoint_run();}
 }
-static void pins(uint32_t port,unsigned mask){
- for(unsigned i=0;i<16;i++)if(mask&(1u<<i)){
-  uint32_t a=port+32+4*(i/8),k=4*(i%8);
-  W(a)=(W(a)&~(15u<<k))|(1u<<k);
-  W(port+12)&=~(3u<<(2*i));
-  W(port)=(W(port)&~(3u<<(2*i)))|(2u<<(2*i));
- }
-}
-#define LCD 0x40002400u
-static void lcd_start(void){
- W(RCC+0x2c)|=0x83;(void)W(RCC+0x2c);
- W(0x50001c00)&=~3u;W(0x50001c0c)&=~3u;
- W(RCC+0x38)|=0x10000200;(void)W(RCC+0x38);
- W(0x40007000)|=256;(void)W(0x40007000);
- W(LCD)=0;pins(0x50000000,0x706);pins(0x50000400,0xfe03);
- for(unsigned i=0;i<16;i++)W(LCD+20+i*4)=0;
- W(LCD+8)=4;W(LCD+4)=0xc1cc10;W(LCD)=0x4c;W(LCD)=0x4d;
- for(unsigned i=0;i<200000;i++)if((W(LCD+8)&0x31)==0x31){lcd_ok=true;break;}
-}
+#include "lcd.inc"
 static int unbcd(unsigned x){return ((x>>4)&15)*10+(x&15);}
 #define RTC_MARK W(RTC+0x50)
 #define REL_TAG 0x54530000u
@@ -112,6 +94,26 @@ static uint32_t now_utc(void){
  if(!ts_calendar(fields,&utc))return 0;
  if(logbook.writing)return utc>=ORIGIN?utc-ORIGIN+1:0;
  return utc;
+}
+/* Both EU transitions occur at 01:00 UTC on the last Sunday. */
+static bool summer_time(unsigned month,unsigned day,unsigned weekday,bool past_cutover){
+ if(month!=3 && month!=10)return month>3 && month<10;
+ bool after=day>=25+weekday && (weekday || past_cutover);
+ return after==(month==3);
+}
+static __attribute__((noinline)) unsigned local_hhmm(unsigned utc,int offset,unsigned prague){
+ if(prague){
+  unsigned dr,tr;
+  ts_datetime(utc,&dr,&tr);
+  offset=summer_time(unbcd((dr>>8)&31),unbcd(dr&63),(dr>>13&7)%7,tr>=0x10000)?120:60;
+ }
+ unsigned minutes=(utc/60+offset)%1440;
+ return minutes/60*100+minutes%60;
+}
+static __attribute__((noinline)) void storage_percent(ts_frame *f,unsigned pages){
+ /* Use the same decimal point and leading-zero suppression as temperature. */
+ ts_temperature(f,(pages*1000+383)/767,false,false,TS_NONE);
+ f->com[2]&=~(1u<<15); /* no degree symbol or unit */
 }
 static void recover_clock(void){
  if(!oscillator || !storage_ok)return;
@@ -150,7 +152,7 @@ static __attribute__((noinline)) bool synchronize(unsigned when){
  RTC_MARK=0;logbook.writing=0;wakeup_ok=false;
  previous=until=wake_until=0;view.pending=NORMAL;
  next_sample=logbook.last_utc?logbook.last_utc+view.config.value[TS_INTERVAL]:0;
- if(recover)paused=!storage_ok || finished || (view.config.value[TS_MODE]!=TS_MODE_THERMOMETER && !view.config.value[TS_AUTO_START]);
+ if(recover)paused=!storage_ok || finished || (view.config.value[TS_MODE]!=TS_MODE_THERMOMETER && (await_start || !view.config.value[TS_AUTO_START]));
  return true;
 }
 /* Only a newly created Windows system directory can seed a lost RTC.
@@ -164,9 +166,17 @@ void windows_clock(const uint8_t *p){
   int fields[]={1980+(date>>9),(date>>5)&15,date&31,t>>11,(t>>5)&63,2*(t&31)+p[13]/100};
   uint32_t local;
   if(fields[0]<2024 || !ts_calendar(fields,&local))continue;
+  int minutes=view.config.value[TS_UTC_OFFSET];
+  if(options&4){
+   /* Prague wall time. Both transition Sundays have an unusable 02:xx. */
+   unsigned month=fields[1],day=fields[2],hour=fields[3];
+   unsigned weekday=(local/86400+4)%7;
+   if((month==3 || month==10) && day>=25 && !weekday && hour==2)continue;
+   minutes=summer_time(month,day,weekday,hour>=3)?120:60;
+  }
   seen_windows=true;
   flush_samples();
-  if(!DIAG)synchronize(local-view.config.value[TS_UTC_OFFSET]*60);
+  if(!DIAG)synchronize(local-minutes*60);
   return;
  }
 }
@@ -184,16 +194,20 @@ static void tick(void){
  if(utc<previous)view.pending=NORMAL;
  previous=utc;
  uptime++;W(RTC+0x58)++;
+ if(uptime==11)W(0x20004fe4)=0;
  int32_t *v=view.config.value;
  uint32_t raw=0;int32_t t=0;
  static bool blanked;
  bool visible=auto_usb() || v[TS_DISPLAY]==TS_DISPLAY_ALWAYS || (v[TS_DISPLAY]==TS_DISPLAY_BUTTON && utc<wake_until);
  if(visible)blanked=false;
- if(!emergency && quiet_ms>=5000 && eco() && (paused || utc<next_sample) && !pressed && !armed){
+ bool reuse=false;
+ if(!emergency && quiet_ms>=5000 && eco() && (paused || utc<next_sample) && !pressed && !request){
   if(blanked)return;
-  if(visible && !paused && !view.pending && view.total && !v[TS_DISPLAY_ROTATE] && utc>until+1 && v[TS_DISPLAY]==TS_DISPLAY_ALWAYS && !d.status)return;
+  if(visible && !paused && !view.pending && view.total && !v[TS_DISPLAY_ROTATE] && utc>until+1 && v[TS_DISPLAY]==TS_DISPLAY_ALWAYS && !d.status)reuse=true;
  }
- d.status=sense(&raw,&t);d.adc=raw;t+=v[TS_OFFSET];d.temp=t;
+ /* RTC already wakes us each second. Never start the ADC just to blink. */
+ if(reuse)t=d.temp;
+ else{d.status=sense(&raw,&t);d.adc=raw;t+=v[TS_OFFSET];d.temp=t;}
  if(supply_mv){
   low=supply_mv<(low?2600u:2500u);
   emergency=supply_mv<(emergency?2400u:2200u);
@@ -234,6 +248,10 @@ static void tick(void){
      if(phase==2)shown=view.run_max;
     }
     if(utc<until && screen==5)ts_digits(&f,supply_mv);
+    else if(utc<until && screen==7){
+     if(logbook.writing || utc<ORIGIN)ts_label(&f,9);
+     else ts_digits(&f,local_hhmm(utc,v[TS_UTC_OFFSET],options&4));
+    }else if(utc<until && screen==8)storage_percent(&f,logbook.pages);
     else{
      bool measuring=sampling_now();
      enum ts_indicator icon=TS_NONE;
@@ -242,6 +260,7 @@ static void tick(void){
       else if(measuring && view.total)icon=view.pending?(utc&1):TS_CHECK;
      }
      ts_temperature(&f,shown,v[TS_UNIT]==TS_UNIT_F,measuring && (v[TS_MODE]==TS_MODE_LOGGER || v[TS_MODE]==TS_MODE_BLACKBOX),icon);
+     if(utc&1)f.com[v[TS_UNIT]==TS_UNIT_F?3:2]&=~(1u<<15);
     }
    }
   }
@@ -256,7 +275,7 @@ static void snapshot(void){
  /* A remount replaces the protected snapshot. The ring keeps one spare page. */
  W(0x20004f74u)=0;
  static uint16_t starts[(LOG_BYTES)/TS_PAGE];
- flush_samples();request=0;armed=0;
+ flush_samples();
  mounted_generation=view.generation;view.log=logbook;
  if(logbook.pending)view.log.samples-=logbook.pending;
  if(!ts_index(&view.log,starts,sizeof starts/sizeof *starts))fault();
@@ -278,7 +297,7 @@ static void app_start(void){
  W(0x40003004)=6;W(0x40003008)=4095;
  wait_ready(0x4000300c,7,0);
  feed();load_label();
- reset_flags=CSR>>24;
+ reset_flags=W(0x20004fe8);
  rtc_start();
  CSR|=1u<<23;
  if(W(RTC+0x60)!=0x54533230){W(RTC+0x54)=W(RTC+0x58)=0;W(RTC+0x60)=0x54533230;}
@@ -287,7 +306,7 @@ static void app_start(void){
  if(oscillator)lcd_start();else {W(RCC+0x2c)|=0x83;W(0x50001c00)&=~3u;}
  view.ready=true;ts_defaults(&view.config);
  int32_t *v=view.config.value;
- v[TS_INTERVAL]=1;v[TS_DISPLAY_INTERVAL]=1;v[TS_ALARM]=v[TS_EVENT_LOG]=v[TS_RESUME]=0;v[TS_AUTO_START]=1;
+ v[TS_INTERVAL]=1;v[TS_DISPLAY_INTERVAL]=1;
  DIAG=0;
  view.eeprom=region(NV_START,512);
  ts_result result=ts_load_settings(&view.eeprom,&view.config,&view.generation);
@@ -302,6 +321,7 @@ static void app_start(void){
  }
  if(logbook.samples && !ts_extrema(&logbook,&view.minimum,&view.maximum))fault();
  restore_run();
+ if(await_start)paused=true;
  if(!clock_ok || (logbook.session==logbook.writing && now_utc()<logbook.last_time))paused=true;
  if(storage_ok && v[TS_MODE]==TS_MODE_THERMOMETER && clock_ok)paused=false;
  d.valid=logbook.samples;
@@ -336,10 +356,12 @@ static void poll_app(void){
  static uint32_t ms,down;
  static bool long_press;
  if(W(0xe000e010)&(1u<<16)){
+  if(ms==10000)W(0x20004fe4)=0;
   ms++;if(!(ms&255))feed();
-  if(armed && (int32_t)(ms-armed)>=0)request=armed=0;
+  static unsigned pending_ms;
+  if(request && ++pending_ms>=120 && ((!await_ack && m.phase==WAIT_CBW) || pending_ms>=2000))reboot(request);
   if(taps && !pressed && (int32_t)(ms-deadline)>=0){
-   screen=taps;if(taps>1)message(taps==6?10u+view.config.value[TS_MODE]:taps);until=previous+7;taps=0;W(0x20004fa4)=screen;
+   screen=taps;if(taps>1 && taps<=6)message(taps==6?10u+view.config.value[TS_MODE]:taps);until=previous+7;taps=0;W(0x20004fa4)=screen;
   }
   if(quiet_ms<5000)quiet_ms++;
   unsigned level=W(0x50001c10)&1;
@@ -355,20 +377,19 @@ static void poll_app(void){
     H(USB+0x58)=0;
     for(volatile unsigned i=0;i<100000;i++){}
     snapshot();H(USB+0x58)=0x8000;
-    }else{taps=taps%6+1;deadline=ms+420;}
+    }else{taps=taps%8+1;deadline=ms+420;}
    }
   }
-  if(pressed && !long_press && ms-down>=2000){
-   long_press=true;taps=0;
-   if(!emergency && request && armed && m.ejected){
-    if(request==1){
-     if(!mark_clear())fault();
-     wipe();
-     for(unsigned i=0;i<20000000 && (W(0x50001c10)&1);i++)feed();
-    }
-    reboot(request==2);
-   }
+  if(pressed && !long_press && ms-down>=2000){long_press=true;taps=0;}
+  if(pressed && long_press && ms-down>=10000 && !request && !emergency){
+   if(storage_ok && !DIAG)flush_samples();
+   message(8);request=10;
+  }
+  if(!pressed && long_press){
+   long_press=false;
+   if(request)return;
    if(!emergency && storage_ok && clock_ok && view.config.value[TS_MODE]!=TS_MODE_THERMOMETER){
+    if(paused && !manual_start())return;
     paused=!paused;flush_samples();if(paused)message(6);else logbook.closed=logbook.new_run=true;
     if(!paused){
      if(finished){view.pending=view.active=view.latched=NORMAL;finished=false;view.post=0;}
@@ -382,18 +403,6 @@ static void poll_app(void){
  W(0x20004fa8)=logbook.writing;
  W(0x20004fac)=link_activity(ISTR,quiet_ms);
  if(m.ejected && !attached){
-  flush_samples();if(request==2)message(8);
-  attached=1;if(request){armed=ms+30000;quiet_ms=0;}
-  if(!emergency && m.clock_request && !synchronize(m.clock_request) && !clock_ok)paused=true;
-  if(m.imported==ACCEPTED && (!m.clock_request || TSTATE==0 || view.generation!=mounted_generation)){
-   if(view.generation!=mounted_generation){
-    message(10+view.config.value[TS_MODE]);
-    logbook.closed=logbook.new_run=true;
-    logbook.compact=(options&1) && view.config.value[TS_MODE]==TS_MODE_LOGGER;
-    view.pending=view.active=view.latched=NORMAL;view.post=0;view.total=0;finished=false;
-    paused=view.config.value[TS_MODE]!=TS_MODE_THERMOMETER && !view.config.value[TS_AUTO_START];
-   }
-   if(!m.clock_request || TSTATE!=0)next_sample=due_after_last();
-  }
+  flush_samples();attached=1;
  }
 }

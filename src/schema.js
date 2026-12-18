@@ -4,7 +4,7 @@ const schema=[
 ['UNIT','C','Jednotka displeje','Display unit',['C','F']],
 ['UTC_OFFSET','+01:00','Posun vůči UTC','UTC offset','zone'],
 ['Měření','Recording'],
-['MODE','LOGGER','Provozní režim','Operating mode',['LOGGER','THERMOMETER','MONITOR','BLACKBOX']],
+['MODE','THERMOMETER','Provozní režim','Operating mode',['LOGGER','THERMOMETER','MONITOR','BLACKBOX']],
 ['INTERVAL','60','Interval měření (s)','Sample interval (s)',[1,86400]],
 ['OFFSET','0','Korekce (°C)','Correction (°C)',[-10,10,1]],
 ['AUTO_START','NO','Automatický start','Automatic start',true],
@@ -82,7 +82,7 @@ function errors(v){
 }
 function config(){
  const out=effective(values);
- let lines=['# ThermoStick 2.2.3 | '+t('Návrh konfigurace','Configuration draft'),'# '+t('Uložte jako CONFIG.TXT v UTF-8. Používejte desetinnou tečku.','Save as CONFIG.TXT in UTF-8. Use a decimal point.')];
+ let lines=[];
  for(let f of schema){
   if(f.length===2){lines.push('','# === '+f[lang]+' ===');continue}
   let [k,d,c,b,a]=f;lines.push('# '+t(c,b)+' | '+spec(a)+' | '+t('výchozí','default')+' '+d,k+'='+out[k]);

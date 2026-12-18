@@ -14,7 +14,7 @@ function hiddenField(k){
  return !(step?groups[step-1]:groups.flat()).includes(k)
 }
 function disconnected(){
- clearInterval(timer);verified=hid=null;live=[];
+ clearInterval(timer);verified=hid=null;live=[];healthData=null;put('details','');
  put('reading','—');put('liveInfo','');$('trace').setAttribute('points','');
  $('signal').hidden=true;$('strip').hidden=false;put('hidMsg',t('Odpojeno','Disconnected'))
 }
@@ -44,8 +44,11 @@ window.addEventListener('load',detect);
 navigator.hid?.addEventListener?.('connect',detect);
 navigator.hid?.addEventListener?.('disconnect',e=>{if(e.device===hid)disconnected()});
 function detailsLine(el,state,mv,n,pages){
- el.textContent=state+' · '+t('Napájení','Supply')+' '+(mv||'—')+' mV · '+n+t(' vzorků · Paměť ',' samples · Memory ')+pages+'/987 ';
- let m=document.createElement('meter');m.max=987;m.value=pages;el.append(m)
+ el.replaceChildren();
+ for(const item of [state,t('Napájení','Supply')+' '+(mv?(mv/1000).toFixed(2).replace('.',t(',','.'))+' V':'—'),n+t(' vzorků',' samples'),t('Paměť ','Memory ')+(pages*100/767).toFixed(1).replace('.',t(',','.'))+' %']){
+  const span=document.createElement('span');span.textContent=item;el.append(span,' ')
+ }
+ let m=document.createElement('meter');m.max=767;m.value=pages;m.title=pages+'/767';m.setAttribute('aria-label',t('Paměť','Memory'));el.lastElementChild.append(m)
 }
 function displayLive(temp,mv,n,flags,pages,state){
  $('signal').hidden=false;
@@ -67,6 +70,7 @@ function displayLive(temp,mv,n,flags,pages,state){
  c.font='bold 34px system-ui';c.fillText('°C',347,47)
 }
 function dashboard(files){
+ $('wizard')?.remove();
  const home=$('home'),hero=home.querySelector('.hero');
  home.insertAdjacentHTML('afterbegin','<div id="strip" class="row"></div><article id="signal" class="row" hidden><canvas role="img" width="410" height="118" id="lcd"></canvas><b id="metrics"></b></article>');
  if(deviceStatus){
@@ -74,10 +78,10 @@ function dashboard(files){
   detailsLine($('strip'),t('Snímek','Snapshot')+' · '+(err?err.join(' · '):deviceStatus.split(/\r?\n/)[3]),+deviceStatus.match(/VDD mV = (\d+)/)?.[1],recording?.times.length||0,diag[6]);
   if(err)$('strip').style.color='#cc5220'
  }
- btn($('strip'),'wizard',t('Rychlé nastavení','Quick setup'),()=>{basic=true;step=1;show(1);form();$('NAME').focus()});
+ btn(deviceStatus?$('strip'):$('banner').parentElement,'wizard',t('Rychlé nastavení','Quick setup'),()=>{basic=true;step=1;show(1);form();$('NAME').focus()});
  $('simple')?.remove();
  $('nextStep')?.remove();
- $('import').before(btn($('service'),'simple','',()=>{step=0;basic=!basic;refresh()}));
+ $('reset').before(btn($('service'),'simple','',()=>{step=0;basic=!basic;refresh()}));
  $('fields').after(btn($('service'),'nextStep','',()=>{
   step=(step+1)%4;refresh();
   if(!step){

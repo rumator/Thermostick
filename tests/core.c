@@ -94,7 +94,11 @@ static int recording(void){
     char text[768];
     for(int cut=0;cut<30;cut++){
         memset(ee,0,sizeof ee);memset(flash,0,sizeof flash);budget=5000;
-        CHECK(ts_boot(&r,e,f) && ts_start(&r,epoch));
+        CHECK(ts_boot(&r,e,f) && r.config.value[TS_MODE]==TS_MODE_THERMOMETER);
+        c=r.config;c.value[TS_MODE]=TS_MODE_LOGGER;c.value[TS_RESUME]=1;
+        size_t n=ts_format_config(&c,text,sizeof text);
+        CHECK(n && ts_configure(&r,(const uint8_t*)text,n,&err));
+        CHECK(ts_start(&r,epoch));
         CHECK(ts_tick(&r,epoch,42,true,false)==RECORDED);
         budget=cut;
         (void)ts_tick(&r,epoch+60,53,true,false);
@@ -112,7 +116,10 @@ static int recording(void){
         c.value[TS_MODE]=mode;
         if(mode==TS_MODE_THERMOMETER){
             c.value[TS_ALARM]=0;c.value[TS_EVENT_LOG]=0;c.value[TS_RESUME]=0;
-        }else c.value[TS_ALARM_DELAY]=60;
+        }else{
+            c.value[TS_ALARM_DELAY]=60;
+            c.value[TS_ALARM]=c.value[TS_RESUME]=c.value[TS_EVENT_LOG]=1;
+        }
         c.value[TS_USB_LOGGING]=0;
         size_t n=ts_format_config(&c,text,sizeof text);
         CHECK(n && ts_configure(&r,(const uint8_t*)text,n,&err));

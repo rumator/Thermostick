@@ -12,11 +12,8 @@ typedef struct {
     bool (*erase)(void *, uint32_t offset);
 } ts_memory;
 
-/* Preserve the 0.5 layout. Skip the 0x1400-byte gap before bank two. */
+
 static inline const uint8_t *ts_at(const ts_memory *m,unsigned offset){
-#ifdef TS_FLASH
-    if((uintptr_t)m->bytes==0x0800fe00u && offset>=0x6e00u)offset+=0x1400u;
-#endif
     return m->bytes+offset;
 }
 typedef enum { SETTINGS, TRIM, SESSION, EVENTS, REGION_COUNT } ts_region;

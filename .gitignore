@@ -18,3 +18,10 @@ firmware/schema.inc
 .DS_Store
 Thumbs.db
 !artifacts/SHA256SUMS
+
+board/recovery.inc
+
+board/rescue.inc
+!artifacts/LOADER.BIN
+!artifacts/thermostick-240.bin
+!artifacts/ts240-*.hex

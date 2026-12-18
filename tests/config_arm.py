@@ -40,7 +40,7 @@ for(lang of [0,1]){
 console.log(JSON.stringify(cases));
 """
 cases=json.loads(subprocess.check_output(['node','-'],input=js.encode()))
-assert cases[0][0].encode()==(root/'USB/CONFIG.TXT').read_bytes()
+assert cases[0][0].encode()==(root/'USB/PROFILE.CFG').read_bytes()
 with tempfile.TemporaryDirectory() as tmp:
     elf=Path(tmp)/'test.elf'
     raw=Path(tmp)/'test.bin'
@@ -85,6 +85,8 @@ for txt,nums,name in cases:
     assert list(struct.unpack('<24i',got[:96]))==nums
     assert got[96:].split(b'\0')[0].decode()==name
 data=cases[0][0].encode()
+assert b'MODE=THERMOMETER' in data
+data=data.replace(b'MODE=THERMOMETER',b'MODE=LOGGER').replace(b'ALARM=NO',b'ALARM=YES')
 check(b'\xef\xbb\xbf'+data.replace(b'\r\n',b'\n').rstrip())
 check(data+b'#' + b' '*(8191-len(data)))
 check(b' '*8193,1)

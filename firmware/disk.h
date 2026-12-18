@@ -2,8 +2,9 @@
 #include "recorder.h"
 /* FAT16 snapshot. A transport must freeze the backing log while mounted. */
 #ifdef TS_FLASH
-#define FAT_N 49u
-#define TS_CLUSTERS 12288u
+#define FAT_N 81u
+#define TS_CLUSTERS 20480u
+void ts_datetime(unsigned utc,unsigned *dr,unsigned *tr);
 #else
 #define FAT_N 17u
 #define TS_CLUSTERS 4096u

@@ -7,4 +7,5 @@ enum ts_indicator { TS_NONE, TS_CROSS, TS_CHECK };
 bool ts_temperature(ts_frame *,int16_t tenths,bool fahrenheit,bool run,enum ts_indicator indicator);
 
 
+void ts_update_frame(ts_frame *,unsigned state,unsigned percent);
 void ts_label(ts_frame *,unsigned);

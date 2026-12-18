@@ -42,7 +42,7 @@ for j in range(1,5):
     assert size<=len(data)<size+512
     files[name]=data[:size]
 assert files['START.HTM']==html
-assert len(files['CONFIG.TXT'].splitlines())==24
+assert len(files['PROFILE.CFG'].splitlines())==24
 assert b'0000000096' in files['STATUS.TXT']
 csv=files['DATA.CSV']
 assert csv.splitlines()[0]==b'unix_utc_s;temp__C'

@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import sys
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
@@ -24,7 +25,7 @@ with sync_playwright() as pw:
  p.evaluate("""()=>{
  window.sent=[];
  const dev={opened:false,async open(){this.opened=true},async sendReport(id,p){
- sent.push(p[2]);let r=p.slice();r[2]=0;let v=new DataView(r.buffer);
+ sent.push(p[2]);if(p[2]===4)window.saved=p[12];let r=p.slice();r[2]=0;let v=new DataView(r.buffer);
  [1700000000,245,2915,100,0,1,0,0,0,60,55,2,1,5,2077607535].forEach((q,i)=>v.setUint32(4+i*4,q,true));
  this.oninputreport({data:v})
  }};
@@ -33,7 +34,18 @@ with sync_playwright() as pw:
  p.locator('nav button').nth(3).click()
  p.click('#connect')
  p.wait_for_function("document.getElementById('reading').textContent.includes('24.5')")
+ p.check('#dst')
  for q in ['#op1','#op2','#op3','#savePlan']:p.click(q)
+ assert p.evaluate('window.saved')==4
+ with p.expect_download() as save:p.click('#reportUSB')
+ report=json.loads(save.value.path().read_bytes())
+ assert report['id']==2077607535 and report['live']['temp_C']==24.5 and report['live']['mv']==2915
+ p.once('dialog',lambda dialog:dialog.dismiss())
+ p.click('#restart')
+ assert 11 not in p.evaluate('sent')
+ p.once('dialog',lambda dialog:dialog.accept())
+ p.click('#restart')
+ assert 11 in p.evaluate('sent')
  p.locator('nav button').nth(1).click()
  p.click('#applyNow')
  p.wait_for_function('sent.includes(6)')

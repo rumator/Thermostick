@@ -44,3 +44,18 @@ void ts_label(ts_frame *f,unsigned id){
     if(id==1){for(unsigned i=0;i<4;i++)f->com[i]=0xffff;return;}
     for(unsigned i=0;i<4;i++)add(f,3-i,glyphs[id][i]);
 }
+
+/* bLdA, bLdb, UPd, donE, Err, U000..U100. Lowercase b differs from 8. */
+void ts_update_frame(ts_frame *f,unsigned state,unsigned percent){
+    static const uint8_t words[][4]={
+        {124,56,94,119},{124,56,94,124},{62,115,94,0},
+        {94,92,84,121},{121,80,80,0}};
+    *f=(ts_frame){{0}};
+    if(state>=5){
+        add(f,3,62);
+        for(unsigned i=0;i<3;i++){add(f,i,masks[percent%10]);percent/=10;}
+    }else{
+        for(unsigned i=0;i<4;i++)add(f,3-i,words[state][i]);
+        if(state==3 || state==4){f->com[3]|=1;f->com[state==3?TS_CHECK:TS_CROSS]|=1;}
+    }
+}

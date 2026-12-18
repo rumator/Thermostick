@@ -66,7 +66,7 @@ int inbox_main(unsigned length,unsigned test){
     if(test==5){
         CHECK(command(0x2a,false,512,70) && ts_msc_out(&bot,data,64));
         ts_msc_reset(&bot);
-        CHECK(command(0x1b,false,0,0)&&status(1)&&!r.generation);
+        CHECK(command(0x1b,false,0,0)&&status(0)&&!r.generation);
         CHECK(!ts_msc_out(&bot,cb,30)&&bot.phase==NEED_RESET);
         return 0;
     }
@@ -94,20 +94,10 @@ int inbox_main(unsigned length,unsigned test){
     put16(sector+186,110);
     ts_put32(sector+188,26);
     CHECK(send(35,sector));
-    uint32_t clock=0;ts_error err;
     CHECK(command(0x35,false,0,0) && status(0) && !r.generation);
-    CHECK(command(0x1b,false,0,0) && status(test==0?0:1));
-    enum ts_import res=bot.imported;
-    clock=bot.clock_request;
-    if(test==0){
-        CHECK(res==ACCEPTED && clock==1709210096u);
-        CHECK(ts_boot(&r,e,f));
-        CHECK(r.config.value[TS_INTERVAL]==301 && r.config.value[TS_OFFSET]==-13);
-        CHECK(ts_eject(&b,&r,&clock,&err)==BAD_MEDIA);
-    }else{
-        CHECK(res==(test==2?BAD_TIME:test==4?BAD_CONFIG:BAD_MEDIA));
-        CHECK(!clock && !r.generation && r.config.value[TS_INTERVAL]==60);
-        for(unsigned j=0;j<6144;j++) CHECK(!ee[j]);
-    }
+    CHECK(command(0x1b,false,0,0) && status(0));
+    CHECK(bot.imported==NO_CHANGE && !bot.clock_request && !r.generation);
+    CHECK(r.config.value[TS_INTERVAL]==60);
+    for(unsigned j=0;j<6144;j++) CHECK(!ee[j]);
     return 0;
 }

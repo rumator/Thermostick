@@ -31,17 +31,10 @@ static void rtc_start(void){
  if(!(RCR&32) && !wait_bits(RTC+12,32,200000))return;
  clock_ok=true;TSTATE=0;
 }
-static unsigned bcd(unsigned n){return (n/10)*16+n%10;}
 static __attribute__((noinline)) bool set_calendar(uint32_t utc){
  if(!oscillator || utc<978307200u || utc>=4102444800u)return false;
- unsigned days=utc/86400u,weekday=(days+3)%7+1;
- days-=10957;
- unsigned year=0,month=0;
- while(days>=365+(year%4==0?1u:0u)){days-=365+(year%4==0);year++;}
- const unsigned lengths[]={31,28+(year%4==0),31,30,31,30,31,31,30,31,30,31};
- while(days>=lengths[month]){days-=lengths[month];month++;}
- unsigned tr=bcd(utc/3600%24)<<16|bcd(utc/60%60)<<8|bcd(utc%60);
- unsigned dr=bcd(year)<<16|weekday<<13|bcd(month+1)<<8|bcd(days+1);
+ unsigned dr,tr;
+ ts_datetime(utc,&dr,&tr);
  unlock_rtc();
  RIS|=128;
  if(!wait_bits(RTC+12,64,200000)){RIS&=~128u;WPR=255;return false;}

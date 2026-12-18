@@ -9,6 +9,11 @@ with sync_playwright() as pw:
  p.on('pageerror',lambda e:errs.append(str(e)))
  p.set_default_timeout(3000)
  p.goto((root/'USB/START.HTM').as_uri())
+ for sep in (';',',','\t'):
+  data=sep.join(('unix_utc_s','temp__C','utc_time_yyyy_mm_dd'))+'\n'+sep.join(('R001000001','+0024.1',' '*19))
+  assert p.evaluate('s=>readData(s).samples[0]',data)==241
+  events=sep.join(('unix_utc_s','event___','temp_C','utc_time_yyyy_mm_dd'))+'\n'+sep.join(('1700000000','HIGH    ','+024.1','2023-11-14 22:13:20'))
+  assert p.evaluate('s=>readEvents(s)[0][1]',events)=='HIGH'
  for width in [360,1280]:
   p.set_viewport_size(dict(width=width,height=850))
   chart=p.locator('#chart')
@@ -92,7 +97,7 @@ with sync_playwright() as pw:
  p.click('#go')
  assert p.locator('#fields label').count()==24
  assert p.evaluate("parse(config()).NAME")=='ThermoStick_01'
- assert p.evaluate("config()")==(root/'USB/CONFIG.TXT').read_bytes().decode()
+ assert p.evaluate("config()")==(root/'USB/PROFILE.CFG').read_bytes().decode()
  def visible(k):return p.locator('#'+k).is_visible()
  def select(k,v):p.select_option('#'+k,v)
  assert not visible('DISPLAY_TIMEOUT') and visible('DISPLAY_INTERVAL')
@@ -109,6 +114,8 @@ with sync_playwright() as pw:
  assert not visible('DISPLAY_TIMEOUT') and visible('DISPLAY_ROTATE')
  select('DISPLAY','BUTTON')
  assert p.input_value('#DISPLAY_TIMEOUT')=='33'
+ assert p.input_value('#MODE')=='THERMOMETER'
+ select('MODE','LOGGER')
  p.fill('#ALARM_LOW','10')
  select('ALARM','NO')
  assert p.is_enabled('#save') and not any(visible(k) for k in ['ALARM_LOW','ALARM_HIGH','HYSTERESIS','ALARM_DELAY','ALARM_LATCH'])
@@ -140,33 +147,31 @@ with sync_playwright() as pw:
  p.fill('#OFFSET','0,3')
  p.click('#en')
  assert p.input_value('#NAME')=='Test_01' and p.input_value('#OFFSET')=='0.3'
+ assert p.input_value('#MODE')=='THERMOMETER'
+ select('MODE','LOGGER')
  p.fill('#ALARM_LOW','10')
  assert p.is_disabled('#save')
  p.fill('#ALARM_LOW','2')
  p.select_option('#CSV_SEPARATOR','COMMA')
  assert p.is_disabled('#save')
  p.select_option('#CSV_SEPARATOR','TAB')
- def get(k):
-  with p.expect_download() as e:p.click('#'+k)
-  return e.value.path().read_bytes()
- en=get('save')
- assert b'NAME=Test_01' in en and b'Configuration draft' in en
- assert re.fullmatch(rb'UTC=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\r\n',get('clock'))
- p.click('#reset')
- def load(data):
-  p.set_input_files('#file',dict(name='CONFIG.TXT',mimeType='text/plain',buffer=data))
- load(en)
- expect(p.locator("#NAME")).to_have_value("Test_01")
- load(en+b'NAME=Bad\r\n')
- expect(p.locator("#notice")).to_contain_text("rejected")
- assert p.input_value('#NAME')=='Test_01'
+ en=p.evaluate('config()').encode()
+ assert b'NAME=Test_01' in en
+ assert not p.locator('#file').count()
  p.click('#cs')
- cz=get('save')
+ cz=p.evaluate('config()').encode()
  def keys(data):return [l for l in data.splitlines() if l and not l.startswith(b'#')]
  assert keys(cz)==keys(en) and cz!=en
+ p.click('#night')
+ assert p.evaluate("document.documentElement.classList.contains('dark')")
+ p.reload()
+ assert p.evaluate("document.documentElement.classList.contains('dark')")
+ p.click('#night')
+ assert p.locator('.axis text').count()==3
+ assert p.locator('#wizard').count()==1
  for w in [360,768,1280]:
   p.set_viewport_size(dict(width=w,height=850))
-  for i in [0,1,2]:
+  for i in [0,1,2,3]:
    p.locator('nav button').nth(i).click()
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(w,i)
  p.locator('nav button').nth(0).click()
@@ -183,4 +188,4 @@ with sync_playwright() as pw:
  expect(p.locator('.eventRow')).to_have_count(2)
  assert not errs,errs
  b.close()
- print('PASS: offline, 24 fields, CZ/EN, validation, downloads, import, 3 widths')
+ print('PASS: offline, 24 fields, CZ/EN, validation, HID draft, 3 widths')

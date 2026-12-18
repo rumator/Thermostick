@@ -3,14 +3,8 @@
 unsigned programmed,erased;
 #endif
 #define NV_START 0x0800fc00u
-#define NV_LOG   0x0800fe00u
-#define NV_END   0x08016c00u
-#define LOG_BYTES (NV_END-NV_LOG+0x18000u)
-#ifndef TS_BOOT
-static unsigned physical(unsigned base,unsigned off){
- return base+off+((base==NV_LOG && off>=NV_END-NV_LOG)?0x1400u:0);
-}
-#endif
+#define NV_LOG   0x08018000u
+#define LOG_BYTES 0x18000u
 #define PECR W(0x40022004u)
 #define SR W(0x40022018u)
 #define ERR 0x32f00u
@@ -21,9 +15,9 @@ static bool idle_flash(void){
 }
 static bool nv_op(unsigned address,unsigned value,bool erase){
 #ifdef TS_BOOT
- if(address<0x08002800u || address>=0x0800fb00u || (address&(erase?127:3)))return false;
+ if(!owned(address) || (address&(erase?127:3)))return false;
 #else
- if(((address<0x0800fb00u || address>=NV_END) && (address<0x08017600u || address>=0x08030000u)) || (address&(erase?127:3)))return false;
+ if(((address<0x0800fb00u || address>=0x0800fe00u) && (address<0x08017600u || address>=0x08030000u)) || (address&(erase?127:3)))return false;
 #endif
  if(!idle_flash())return false;
  if(!erase && W(address)!=0)return false;
@@ -51,7 +45,7 @@ static bool nv_write(void *ctx,uint32_t offset,uint32_t value){
  unsigned base=(uintptr_t)ctx;
  if(base==NV_START){if(offset>=512)return false;}
  else if(base!=NV_LOG || offset>=LOG_BYTES)return false;
- return nv_op(physical(base,offset),value,false);
+ return nv_op(base+offset,value,false);
 }
 static bool nv_erase(void *ctx,uint32_t offset){
  unsigned base=(uintptr_t)ctx;
@@ -60,7 +54,7 @@ static bool nv_erase(void *ctx,uint32_t offset){
  else if(base==0x08017c00u){if(offset>=1024)return false;}
  else if(base!=NV_LOG || offset>=LOG_BYTES)return false;
  if(offset&127)return false;
- for(unsigned i=0;i<128;i+=4)if(W(physical(base,offset)+i))return nv_op(physical(base,offset),0,true);
+ for(unsigned i=0;i<128;i+=4)if(W(base+offset+i))return nv_op(base+offset,0,true);
  return true;
 }
 static ts_memory region(unsigned start,unsigned length){

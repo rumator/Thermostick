@@ -16,15 +16,16 @@ uint32_t ts_read32(const uint8_t *p) {
 void ts_put32(uint8_t *p,uint32_t v) {
     for(unsigned i=0;i<4;i++) p[i]=(uint8_t)(v>>(8*i));
 }
-uint32_t ts_crc32(const void *src,size_t n) {
+uint32_t ts_continue(uint32_t seed,const void *src,size_t n) {
     const uint8_t *p=src;
-    uint32_t crc=0xffffffffu;
+    uint32_t crc=~seed;
     while(n--){
         crc^=*p++;
         for(unsigned j=0;j<8;j++) crc=(crc>>1)^((0u-(crc&1u))&0xedb88320u);
     }
     return ~crc;
 }
+uint32_t ts_crc32(const void *src,size_t n){return ts_continue(0,src,n);}
 bool ts_word(ts_memory *m,uint32_t a,uint32_t value) {
     if((a&3) || a>=m->size || m->size-a<4) return false;
     if(ts_read32(ts_at(m,a))==value) return true;

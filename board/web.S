@@ -1,4 +1,4 @@
-.section .rodata.web,"a"
+.section .web,"a"
 .global web_begin,web_end
 web_begin:
 .incbin "board/web.bin"

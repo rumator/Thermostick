@@ -13,19 +13,46 @@ static char *report(char *p,const char *s,uint32_t n){
 }
 static unsigned sectors(uint32_t n){return (n+511)/512;}
 #ifdef TS_FLASH
+#define ROW_BYTES 40u
+static unsigned bcd(unsigned n){return (n/10)*16+n%10;}
+/* Hardware RTC and CSV share the same 2000..2099 BCD conversion. */
+void ts_datetime(unsigned utc,unsigned *dr,unsigned *tr){
+ unsigned days=utc/86400u,weekday=(days+3)%7+1;
+ days-=10957;
+ unsigned year=0,month=0;
+ while(days>=365+(year%4==0?1u:0u)){days-=365+(year%4==0);year++;}
+ const unsigned lengths[]={31,28+(year%4==0),31,30,31,30,31,31,30,31,30,31};
+ while(days>=lengths[month]){days-=lengths[month];month++;}
+ *tr=bcd(utc/3600%24)<<16|bcd(utc/60%60)<<8|bcd(utc%60);
+ *dr=bcd(year)<<16|weekday<<13|bcd(month+1)<<8|bcd(days+1);
+}
+static void calendar_column(char *p,char sep,unsigned utc,bool header){
+ *p++=sep;
+ if(header){memcpy(p,"utc_time_yyyy_mm_dd",19);return;}
+ if(utc<946684800u || utc>=4102444800u){memset(p,' ',19);return;}
+ unsigned dr,tr;
+ ts_datetime(utc,&dr,&tr);
+ memcpy(p,"2000-00-00 00:00:00",19);
+ for(unsigned i=0;i<6;i++){
+  unsigned x=(i<3?dr:tr)>>(8*(2-i%3));
+  if(i==1)x&=31;
+  p[2+3*i]='0'+((x>>4)&15);p[3+3*i]='0'+(x&15);
+ }
+}
 static char *temp(char *p,int t,char dot){
     unsigned mag=t<0?-t:t;
     *p++=t<0?'-':'+';
     p=number(p,mag/10,3);*p++=dot;*p++='0'+mag%10;return p;
 }
-#define EVLINE 28u
+#define EVLINE 48u
 extern unsigned supply_mv,sensor_status;
 extern unsigned time_base(unsigned);
 /* Keep fixed-width rows and the original UTC encoding. R = epoch+elapsed,
    E = estimated Unix seconds. Tags prevent accidental date conversion. */
-static void stamp(const ts_disk *d,char *p,unsigned id,unsigned value){
- if(!id){number(p,value,10);return;}
+static unsigned stamp(const ts_disk *d,char *p,unsigned id,unsigned value){
+ if(!id){number(p,value,10);return value;}
  unsigned base=id==d->relative?0:time_base(id);
+ unsigned resolved=base?base+value:0;
  p[0]=base?'E':'R';
  if(base)value+=base;
  else{
@@ -36,6 +63,7 @@ static void stamp(const ts_disk *d,char *p,unsigned id,unsigned value){
  for(unsigned j=9;j>(base?0u:3u);j--){
   p[j]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[value%radix];value/=radix;
  }
+ return resolved;
 }
 extern char volume[12];
 static unsigned le16(const uint8_t *p){return p[0]+256u*p[1];}
@@ -80,25 +108,30 @@ static void event_sector(const ts_disk *d,unsigned off,uint8_t *p){
     for(unsigned n=0;n<512 && off<(1+r->notice_count)*EVLINE;){
         char row[EVLINE];
         unsigned i=off/EVLINE,skip=off%EVLINE;
-        if(!i)memcpy(row,"unix_utc_s;event___;temp_C\r\n",EVLINE);
+        unsigned utc=0;
+        if(!i)memcpy(row,"unix_utc_s;event___;temp_C",26);
         else{
             const ts_notice *e=r->notices+i-1;
-            stamp(d,row,e->type>>4,e->utc);
+            utc=stamp(d,row,e->type>>4,e->utc);
             memcpy(row+11,(e->type&15)==BELOW?"LOW     ":(e->type&15)==ABOVE?"HIGH    ":"RECOVERY",8);
-            temp(row+20,e->t,dot);row[26]='\r';row[27]='\n';
+            temp(row+20,e->t,dot);
         }
+        calendar_column(row+26,sep,utc,!i);
+        row[46]='\r';row[47]='\n';
         row[10]=row[19]=sep;
         unsigned len=EVLINE-skip;if(len>512-n)len=512-n;
         memcpy(p+n,row+skip,len);n+=len;off+=len;
     }
 }
+#else
+#define ROW_BYTES LINE
 #endif
 bool ts_mount(ts_disk *d,const ts_recorder *r,const uint8_t *html,uint32_t size){
     if(!size || size>65536 || !html || !r->ready || r->running || r->log.samples>124362)return false;
     d->source=r;d->html=html;d->html_size=size;
     d->config_size=ts_format_config(&r->config,d->config,sizeof d->config);
     if(!d->config_size)return false;
-    d->csv_size=20+r->log.samples*LINE;
+    d->csv_size=(1+r->log.samples)*ROW_BYTES;
     if(CSV+sectors(d->csv_size)>TS_CLUSTERS+2)return false;
 #ifdef TS_FLASH
     unsigned info[]={reset_flags,boot_count,uptime,programmed,erased,shock_count,r->log.pages,r->log.sequence,options,plan_start,plan_end,*(volatile unsigned*)0x40002858,r->generation,device_tag};
@@ -109,16 +142,16 @@ bool ts_mount(ts_disk *d,const ts_recorder *r,const uint8_t *html,uint32_t size)
     d->dot=r->config.value[TS_DECIMAL_SEPARATOR]==TS_DECIMAL_SEPARATOR_COMMA?',':'.';
     unsigned gz=le16(html+2);
     d->html_size=size-4-gz+4*((gz+2)/3);
-    if(CSV+sectors(d->csv_size)>5100)return false;
+    if(CSV+sectors(d->csv_size)>9900)return false;
     static const char *names[]={"LOGGER","THERMOMETER","MONITOR","BLACKBOX"};
-    char *p=text(d->status,"ThermoStick 2.2.3\r\n");
+    char *p=text(d->status,"ThermoStick 2.4.4\r\n");
     p=text(p,r->config.name);p=text(p,"\r\n");
     p=report(p,"VDD mV = ",supply_mv);
     p=text(p,names[r->config.value[TS_MODE]]);
     p=text(p,r->finished?" FROZEN\r\n":!r->running_snapshot?" STOP\r\n":(r->config.value[TS_MODE]==TS_MODE_THERMOMETER || r->config.value[TS_MODE]==TS_MODE_MONITOR)?" LIVE\r\n":" RUN\r\n");
-    if(r->clock_result==3)p=text(p,"TIME.TXT rejected\r\n");
+    if(r->clock_result==3)p=text(p,"ThermoStick: time rejected\r\n");
     if(r->clock_result==4)p=text(p,"RTC write failed\r\n");
-    p=text(p,r->time?"UTC OK\r\n":r->log.writing?"REL / Cas od startu - TIME.TXT\r\n":"Set time / Nastav cas: TIME.TXT\r\n");
+    p=text(p,r->time?"UTC OK\r\n":r->log.writing?"REL / Cas od startu - ThermoStick\r\n":"Set time / Nastav cas: ThermoStick\r\n");
     p=text(p,"CSV R=relative E=estimate\r\n");
     p=report(p,"Samples / Vzorky = ",r->log.samples);
     p=text(p,"Last / Posledni = ");stamp(d,p,r->log.session,r->log.last_time);p+=10;p=text(p,"\r\n");
@@ -137,6 +170,12 @@ bool ts_mount(ts_disk *d,const ts_recorder *r,const uint8_t *html,uint32_t size)
     if(r->total){p=temp(p,r->run_min,'.');p=text(p," / ");p=temp(p,r->run_max,'.');}
     else p=text(p,"--");
     p=text(p,"\r\n");
+    p=text(p,"Boot A/B ");
+    for(unsigned j=0;j<2;j++){
+        unsigned ver=*(volatile uint32_t*)(0x20004fecu+j*4);
+        p=number(p,ver>>8,1);*p++='.';p=number(p,ver&255,1);*p++=j?'\r':'/';
+    }
+    *p++='\n';
     if(sensor_status)p=text(p,"SENSOR ERROR\r\n");
     if(*(volatile uint32_t*)0x20004f70u)p=text(p,"STORAGE ERROR\r\n");
 #else
@@ -161,7 +200,7 @@ static uint16_t chain(const ts_disk *d,unsigned i){
     if(i<2)return i?0xffff:0xfff8;
     unsigned first,bytes;
 #ifdef TS_FLASH
-    if(i>=5200){first=5200;bytes=512*web_blocks(d);}
+    if(i>=10000){first=10000;bytes=512*web_blocks(d);}
     else if(i<CONFIG)return 0;
 #else
     if(i<CONFIG){first=HTML;bytes=d->html_size;}
@@ -169,7 +208,7 @@ static uint16_t chain(const ts_disk *d,unsigned i){
     else if(i<STATUS){first=CONFIG;bytes=d->config_size;}
     else if(i<CSV){first=STATUS;bytes=d->status_size;}
 #ifdef TS_FLASH
-    else if(i>=5100){first=5100;bytes=(1+d->source->notice_count)*EVLINE;}
+    else if(i>=9900){first=9900;bytes=(1+d->source->notice_count)*EVLINE;}
 #endif
     else {first=CSV;bytes=d->csv_size;}
     unsigned end=first+sectors(bytes);
@@ -189,15 +228,18 @@ static bool csv_sector(const ts_disk *d,unsigned offset,uint8_t *buf){
     char dot=r->config.value[TS_DECIMAL_SEPARATOR]==TS_DECIMAL_SEPARATOR_COMMA?',':'.';
 #endif
     for(unsigned at=0;at<512 && offset+at<d->csv_size;){
-        char row[LINE];
-        unsigned index=(offset+at)/LINE,skip=(offset+at)%LINE;
+        char row[ROW_BYTES];
+#ifdef TS_FLASH
+        unsigned utc=0;
+#endif
+        unsigned index=(offset+at)/ROW_BYTES,skip=(offset+at)%ROW_BYTES;
         if(!index){
             memcpy(row,"unix_utc_s;temp__C\r\n",LINE);row[10]=delim;
         }else{
             ts_sample sample;
 #ifdef TS_FLASH
             if(!ts_cached_sample(&r->log,index-1,&sample,&cache))return false;
-            stamp(d,row,sample.session,sample.time);
+            utc=stamp(d,row,sample.session,sample.time);
 #else
             if(!ts_sample_at(&r->log,index-1,&sample))return false;
             number(row,sample.time,10);
@@ -209,7 +251,11 @@ static bool csv_sector(const ts_disk *d,unsigned offset,uint8_t *buf){
             number(row+12,mag/10,4);row[16]=dot;row[17]='0'+mag%10;
             row[18]='\r';row[19]='\n';
         }
-        unsigned n=LINE-skip;
+#ifdef TS_FLASH
+        calendar_column(row+18,delim,utc,!index);
+        row[38]='\r';row[39]='\n';
+#endif
+        unsigned n=ROW_BYTES-skip;
         if(n>512-at)n=512-at;
         memcpy(buf+at,row+skip,n);at+=n;
     }
@@ -235,21 +281,21 @@ bool ts_sector(const ts_disk *d,unsigned sector,uint8_t *p){
         memcpy(p,"THERMOSTICK",11);p[11]=8;
 #ifdef TS_FLASH
         memcpy(p,volume,11);
-        file(p+32,"START   HTM",5200,512*web_blocks(d));
+        file(p+32,"START   HTM",10000,512*web_blocks(d));
 #else
         file(p+32,"START   HTM",HTML,d->html_size);
 #endif
-        file(p+64,"CONFIG  TXT",CONFIG,d->config_size);
+        file(p+64,"PROFILE CFG",CONFIG,d->config_size);
         file(p+96,"STATUS  TXT",STATUS,d->status_size);
         file(p+128,"DATA    CSV",CSV,d->csv_size);
 #ifdef TS_FLASH
-        file(p+160,"EVENTS  CSV",5100,(1+d->source->notice_count)*EVLINE);
+        file(p+160,"EVENTS  CSV",9900,(1+d->source->notice_count)*EVLINE);
 #endif
     }else if(sector>=DATA){
         unsigned i=sector-DATA+2;
 #ifdef TS_FLASH
-        if(i>=5200){
-            unsigned block=i-5200,h=sectors(d->html_size),c=h+sectors(d->config_size),v=c+sectors(d->csv_size);
+        if(i>=10000){
+            unsigned block=i-10000,h=sectors(d->html_size),c=h+sectors(d->config_size),v=c+sectors(d->csv_size);
             if(block>=web_blocks(d))return true;
             memset(p,' ',512);
             if(block<h)web_read(d,block*512,p);
@@ -272,7 +318,7 @@ bool ts_sector(const ts_disk *d,unsigned sector,uint8_t *p){
         else if(i<STATUS)copy(p,d->config,d->config_size,(i-CONFIG)*512);
         else if(i<CSV)copy(p,d->status,d->status_size,0);
 #ifdef TS_FLASH
-        else if(i>=5100)event_sector(d,(i-5100)*512,p);
+        else if(i>=9900)event_sector(d,(i-9900)*512,p);
 #endif
         else return csv_sector(d,(i-CSV)*512,p);
     }

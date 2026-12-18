@@ -11,7 +11,6 @@ bool ts_inbox_begin(ts_inbox *b,const ts_disk *d){
     memset(b,0,sizeof *b);
     b->disk=d;
     if(!ts_sector(d,ROOT_LBA,b->root))return false;
-    b->root[64+11]=0x20; /* CONFIG.TXT */
     return true;
 }
 bool ts_read(ts_inbox *b,unsigned sector,uint8_t *p){
@@ -86,85 +85,7 @@ bool ts_write(ts_inbox *b,unsigned sector,const uint8_t *p){
     }
     return true;
 }
-/* Move staged sectors into chain order without allocating a second 8 KiB buffer. */
-static bool gather(ts_inbox *b,const uint8_t *entry,size_t length,unsigned first){
-    unsigned cluster=get16(entry+26);
-    uint8_t scratch[512];
-    for(unsigned dst=first;length;dst++){
-        if(cluster<2 || cluster>=TS_CLUSTERS+2 || dst>=TS_CACHE)return false;
-        int i=slot(b,cluster);
-        if(i<0 || (unsigned)i<dst)return false;
-        if((unsigned)i!=dst){
-            memcpy(scratch,b->buffer[dst],512);
-            memcpy(b->buffer[dst],b->buffer[i],512);
-            memcpy(b->buffer[i],scratch,512);
-            b->cluster[i]=b->cluster[dst];b->cluster[dst]=cluster;
-        }
-        if(!ts_read(b,1+cluster/256,scratch))return false;
-        cluster=get16(scratch+2*(cluster%256));
-        length=length>512?length-512:0;
-    }
-    return cluster>=0xfff8;
-}
-enum ts_import ts_eject(ts_inbox *b,ts_recorder *r,uint32_t *clock_request,ts_error *err){
-#ifdef TS_FLASH
-    extern bool emergency;
-    if(emergency || *(volatile uint32_t*)0x20004f70u){b->closed=true;return NO_CHANGE;}
-#endif
-    if(b->closed || b->failed || b->disk->source!=r || !r->ready || r->running)return BAD_MEDIA;
-    const uint8_t *cfg=NULL,*time=NULL;
-    *clock_request=0;
-    for(unsigned j=0;j<sizeof b->root;j+=32){
-        const uint8_t *e=b->root+j;
-        if(!e[0])break;
-        if(e[0]==0xe5 || (e[11]&0x18))continue;
-        if(!memcmp(e,"CONFIG  TXT",11)){if(cfg)return BAD_MEDIA;cfg=e;}
-        if(!memcmp(e,"TIME    TXT",11)){if(time)return BAD_MEDIA;time=e;}
-    }
-#ifdef TS_FLASH
-    extern unsigned request;
-    extern bool save_label(const uint8_t *,unsigned);
-    const uint8_t *cmd=NULL;
-    for(unsigned j=0;j<sizeof b->root && b->root[j];j+=32){
-        const uint8_t *e=b->root+j;
-        if(e[11]&0x18)continue;
-        if(!memcmp(e,"LABEL   TXT",11)||!memcmp(e,"CLEAR   TXT",11)||!memcmp(e,"UPDATE  TXT",11)){
-            if(cmd || time || !cfg || slot(b,get16(cfg+26))>=0)return BAD_MEDIA;
-            cmd=e;
-        }
-    }
-    if(cmd){
-        unsigned n=ts_read32(cmd+28);
-        if(!n || n>32 || !gather(b,cmd,n,0))return BAD_MEDIA;
-        uint8_t *s=b->buffer[0];
-        while(n && (s[n-1]==10||s[n-1]==13))n--;
-        if(*cmd=='L'){if(!save_label(s,n))return BAD_CONFIG;}
-        else if(*cmd=='C' && n==17 && !memcmp(s,"ERASE-THERMOSTICK",17))request=1;
-        else if(*cmd=='U' && n==11 && !memcmp(s,"USB-UPDATER",11))request=2;
-        else return BAD_CONFIG;
-        b->closed=true;return ACCEPTED;
-    }
-#endif
-    uint32_t when=0;
-    if(time){
-        unsigned n=ts_read32(time+28);
-        if(n<24 || n>26 || !gather(b,time,n,0) || !ts_clock(b->buffer[0],n,&when))return BAD_TIME;
-    }
-    bool changed=false;
-    if(cfg){
-        unsigned n=ts_read32(cfg+28);
-        if(!n || n>TS_CONFIG_LIMIT)return BAD_CONFIG;
-        if(slot(b,get16(cfg+26))>=0){
-            unsigned first=time?1:0;
-            if(!gather(b,cfg,n,first))return BAD_MEDIA;
-            const uint8_t *data=(const uint8_t *)b->buffer+first*512;
-            ts_config tmp;
-            if(ts_parse(data,n,&tmp,err)!=TS_OK)return BAD_CONFIG;
-            if(!ts_configure(r,data,n,err))return STORE_FAILURE;
-            changed=true;
-        }else if(get16(cfg+26)!=130 || n!=b->disk->config_size)return BAD_MEDIA;
-    }
-    *clock_request=when;
-    b->closed=true;
-    return changed||when?ACCEPTED:NO_CHANGE;
+/* Only Windows volume metadata may seed the RTC. Never interpret file contents. */
+enum ts_import ts_eject(ts_inbox *b,ts_recorder *r,uint32_t *c,ts_error *e){
+ (void)b;(void)r;(void)c;(void)e;return NO_CHANGE;
 }

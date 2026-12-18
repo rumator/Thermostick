@@ -19,6 +19,12 @@ static void wait_ready(unsigned a,unsigned mask,unsigned value){
  for(unsigned n=1000000;n;n--)if((W(a)&mask)==value)return;
  fault();
 }
+#if defined(TS_FLASH) || defined(TS_BOOT)
+static bool hid_out,await_ack;
+static const uint8_t hid_descriptor[]={
+ 0x06,0x31,0xff,0x09,1,0xa1,1,0x15,0,0x26,255,0,0x75,8,0x95,64,
+ 0x09,2,0x81,2,0x09,3,0x91,2,0xc0};
+#endif
 #ifdef TS_FLASH
 #include "app.inc"
 #include "hid.inc"
@@ -89,15 +95,17 @@ __attribute__((section(".vectors"),used))
 static const uintptr_t vectors[48]={0x20004f00u,(uintptr_t)probe_reset,[2 ... 47]=(uintptr_t)fault};
 /* Lab-only identity. No assigned production VID/PID. */
 static const uint8_t dev[]={18,1,0,2,0,0,0,64,0xfe,0xca,
-#ifdef TS_BOOT
-0x74,
+#ifdef TS_RESCUE
+0x77,
+#elif defined(TS_BOOT)
+0x76,
 #elif defined(TS_FLASH)
 0x75,
 #else
 0x73,
 #endif
 0x40,0,1,0,0,0,1};
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
 static const uint8_t cfg[]={9,2,57,0,2,1,0,0x80,50,
  9,4,0,0,2,8,6,80,0,7,5,0x81,2,64,0,0,7,5,1,2,64,0,0,
  9,4,1,0,1,3,0,0,0,9,0x21,0x11,1,0,1,0x22,sizeof hid_descriptor,0,
@@ -112,7 +120,7 @@ static void state(unsigned i,unsigned rx,unsigned tx,unsigned ack){
 static void init_ep(unsigned i){
  unsigned a=i*8;
  PM(a)=64+i*128;PM(a+2)=0;PM(a+4)=128+i*128;PM(a+6)=0x8400;
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
  EP(i)=(i==2?0x602:i?1:0x200)|(EP(i)&0x7070);
  state(i,i==2?0:3,2,0);
 #else
@@ -128,7 +136,7 @@ static unsigned receive(unsigned i,uint8_t *p){
 }
 static void send(unsigned i,const uint8_t *p,unsigned n){
  for(unsigned j=0;j<n;j+=2)PM(64+i*128+j)=p[j]|(j+1<n?p[j+1]<<8:0);
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
  PM(i*8+2)=n;state(i,i==2?0:i?2:3,3,0x8080);
 #else
  PM(i*8+2)=n;state(i,i?2:3,3,0x8080);
@@ -140,7 +148,7 @@ static void setup(uint8_t *p){
  uint8_t reply[2]={0,0};
  const uint8_t *out=reply;
  unsigned len=0;
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
  hid_out=false;
  if(p[4]==1 && !p[5]){
   if(r==0x8106 && v==0x2200){send(0,hid_descriptor,n<sizeof hid_descriptor?n:sizeof hid_descriptor);return;}
@@ -158,6 +166,9 @@ static void setup(uint8_t *p){
 #ifdef TS_FLASH
  if(v){attached=0;mounted=true;snapshot();quiet_ms=0;init_ep(2);staged=0;}
 #else
+#ifdef TS_BOOT
+ if(v)init_ep(2);
+#endif
  ts_msc_init(&m,0,0);
 #endif
  if(v)init_ep(1);}
@@ -171,16 +182,16 @@ static void setup(uint8_t *p){
 static void service(unsigned i){
  unsigned ep=EP(i);
  uint8_t buf[64]={0};
-#ifdef TS_FLASH
- if(i==2){state(2,0,2,0x8080);return;}
+#if defined(TS_FLASH) || defined(TS_BOOT)
+ if(i==2){await_ack=false;state(2,0,2,0x8080);return;}
 #endif
  if(i==0){
   if(ep&0x8000){
    unsigned n=receive(0,buf);
    if((ep&0x800)&&n==8)setup(buf);
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
    else if(hid_out && n==64 && buf[0]=='T' && buf[1]=='S'){
-    hid_out=false;hid_reply(buf);send(2,buf,64);send(0,buf,0);
+    hid_out=false;await_ack=true;hid_reply(buf);send(2,buf,64);send(0,buf,0);
    }
 #endif
    else state(0,3,2,0x8000);
@@ -201,9 +212,9 @@ static void service(unsigned i){
 }
 void usb_main(void){
 #ifdef TS_FLASH
- W(0xe000ed08)=0x08002800;
+ W(0xe000ed08)=0x08006000;
 #elif defined(TS_BOOT)
- W(0xe000ed08)=0x08000000;
+ W(0xe000ed08)=LOADER_BASE;
 #endif
 #if defined(TS_BOOT)||defined(TS_FLASH)
  memset(__zero_start,0,(uintptr_t)__zero_end-(uintptr_t)__zero_start);
@@ -236,7 +247,7 @@ void usb_main(void){
  H(USB+0x58)=0;H(USB+0x40)=1;
  for(volatile unsigned i=0;i<20000;i++){}
  H(USB+0x40)=0;ISTR=0;H(USB+0x50)=0;
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
  W(0x20004f7c)=0;W(0xe000e014)=15999;W(0xe000e018)=0;W(0xe000e010)=5;
 #endif
  d.stage=4;H(USB+0x58)=0x8000;
@@ -255,7 +266,7 @@ void usb_main(void){
    ISTR=0;d.resets++;d.address=d.configured=pending=0;
    init_ep(0);ADDR=128;
   }else if(v&0x8000){
-#ifdef TS_FLASH
+#if defined(TS_FLASH) || defined(TS_BOOT)
    if((v&15)>2)fault();
 #else
    if((v&15)>1)fault();
@@ -264,7 +275,7 @@ void usb_main(void){
   }else if(v)ISTR=(uint16_t)~v;
 #ifdef TS_FLASH
   else if(quiet_ms>=5000 && eco() &&
-          clock_ok && !armed && !taps && !pressed && !stable && !(W(0x50001c10)&1)){
+          clock_ok && !request && !taps && !pressed && !stable && !(W(0x50001c10)&1)){
    sleep_stop();
   }else if(quiet_ms>=5000){
    /* PRIMASK stays set. A pending SysTick wakes shallow WFI, then is cleared. */

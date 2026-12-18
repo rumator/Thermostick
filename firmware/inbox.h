@@ -2,7 +2,7 @@
 #include "disk.h"
 
 /* A constrained copy-on-write overlay. Disconnect without eject discards it.
-   16 CONFIG sectors + 1 TIME sector. Non-flash tests have one spare. */
+   Metadata and transient writes only. File data never triggers commands. */
 #ifdef TS_FLASH
 #define TS_CACHE 17
 #else

@@ -2,6 +2,8 @@ extern unsigned supply_mv;
 unsigned request;
 char volume[12];
 static unsigned slot_addr,serial;
+/* Service word 4: 0 normal, 1 resume interrupted wipe, 2 await manual start. */
+static bool await_start;
 unsigned plan_start,plan_end,options;
 unsigned reset_flags,boot_count,uptime,shock_count;
 bool emergency;
@@ -13,15 +15,18 @@ unsigned time_base(unsigned id){
  return id && id<=epoch && epoch-id<EPOCHS?offsets[id%EPOCHS]:0;
 }
 static void feed(void){W(0x40003000)=0xaaaa;}
-static void reboot(bool update){
+static void reboot(unsigned op){
+ W(0x20004fe4)=0;
  H(USB+0x58)=0;
- W(0x20004ffc)=update?0x55445054u:0;
+ /* Give the host time to retire the composite device before switching PID. */
+ for(volatile unsigned i=0;i<400000;i++){}
+ W(0x20004ffc)=op==12?0x52455343u:op==10?0x55445054u:0;
  __asm volatile("dsb":::"memory");
  W(0xe000ed0c)=0x05fa0004;
  for(;;){}
 }
 static bool commit_service(const char *label,unsigned pending_clear){
- uint32_t record[32]={serial+1,0,0,0,pending_clear,0};
+ uint32_t record[32]={serial+1,0,0,0,pending_clear?1u:await_start?2u:0u,0};
  memcpy(record+1,label,11);
  record[5]=epoch|(options<<16);
  memcpy(record+6,offsets,sizeof offsets);
@@ -44,9 +49,14 @@ bool save_label(const uint8_t *s,unsigned n){
  return commit_service(label,0);
 }
 static bool mark_clear(void){return commit_service(volume,1);}
+static bool manual_start(void){
+ if(!await_start)return true;
+ await_start=false;
+ if(commit_service(volume,0))return true;
+ await_start=true;DIAG=0xbad00004;return false;
+}
 static void wipe(void){
- for(unsigned a=NV_LOG;a<0x08030000;a+=128){
-  if(a>=NV_END && a<0x08017600)continue;
+ for(unsigned a=0x08017600u;a<0x08030000;a+=128){
   feed();
   for(unsigned i=0;i<128;i+=4)if(W(a+i)){
    if(!nv_op(a,0,true))fault();
@@ -54,9 +64,11 @@ static void wipe(void){
   }
  }
  memset(offsets,0,sizeof offsets);
+ await_start=true;
  if(!commit_service(volume,0))fault();
 }
 static void load_label(void){
+ options=4; /* Czech default on fresh boards. Existing options stay fixed. */
  memcpy(volume,"THERMOSTICK",11);
  for(unsigned a=0x0800fb00;a<NV_START;a+=128){
   bool v3=W(a+124)==0x53564333 && ts_crc32((void*)a,120)==W(a+120);
@@ -72,4 +84,5 @@ static void load_label(void){
   }
  }
  if(slot_addr && W(slot_addr+16)==1)wipe();
+ else await_start=slot_addr && W(slot_addr+16)==2;
 }

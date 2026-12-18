@@ -1,10 +1,6 @@
 /* Vendor HID. Host sends one SET_REPORT, reply via interrupt IN. */
-static bool hid_out;
 static uint8_t staging[512];
 static unsigned staged;
-static const uint8_t hid_descriptor[]={
- 0x06,0x31,0xff,0x09,1,0xa1,1,0x15,0,0x26,255,0,0x75,8,0x95,64,
- 0x09,2,0x81,2,0x09,3,0x91,2,0xc0};
 static void set_paused(bool stop){
  flush_samples();
  if(paused==stop || DIAG)return;
@@ -19,9 +15,20 @@ static void set_paused(bool stop){
 static __attribute__((noinline)) unsigned command20(const uint8_t *p){
  unsigned op=p[2],x=ts_read32(p+4),y=ts_read32(p+8);
  if(!op)return 0;
+ if(request)return 2;
+ if(op>=9 && op<=12){
+  if(x!=device_tag || y!=0x32555354 || emergency)return 3;
+  if(op==9 && (DIAG || !storage_ok))return 2;
+  if(!DIAG && storage_ok)flush_samples();
+  if(op==9 && (DIAG || !mark_clear()))return 4;
+  if(op==10 || op==12)message(8);
+  request=op;return 0;
+ }
  if(emergency || DIAG || !storage_ok || m.ejected)return 2;
+ if(op==8)return x!=device_tag || y>11 || !save_label(p+12,y);
  if(op==1 || op==2){
   if(view.config.value[TS_MODE]==TS_MODE_THERMOMETER || !clock_ok)return 3;
+  if(op==1 && !manual_start())return 4;
   set_paused(op==2);return DIAG!=0;
  }
  if(op==3){
@@ -29,7 +36,7 @@ static __attribute__((noinline)) unsigned command20(const uint8_t *p){
  }
  if(op==4){
   unsigned f=p[12];
-  if(f>3 || (x && x<ORIGIN) || (y && (y<ORIGIN || y<=x)) || x>=4102444800u || y>=4102444800u)return 3;
+  if(f>7 || (x && x<ORIGIN) || (y && (y<ORIGIN || y<=x)) || x>=4102444800u || y>=4102444800u)return 3;
   flush_samples();if(DIAG)return 2;
   unsigned a=plan_start,b=plan_end,c=options;
   options=f;plan_start=x;plan_end=y;
@@ -61,7 +68,7 @@ changed:
   mounted_generation=view.generation;
   logbook.closed=logbook.new_run=true;
   view.pending=view.active=view.latched=NORMAL;view.post=0;view.total=0;finished=false;
-  paused=view.config.value[TS_MODE]!=TS_MODE_THERMOMETER && !view.config.value[TS_AUTO_START];
+  paused=view.config.value[TS_MODE]!=TS_MODE_THERMOMETER && (await_start || !view.config.value[TS_AUTO_START]);
   logbook.compact=(options&1) && view.config.value[TS_MODE]==TS_MODE_LOGGER;
   next_sample=due_after_last();checkpoint_run();
   return 0;

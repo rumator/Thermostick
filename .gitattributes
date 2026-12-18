@@ -5,6 +5,6 @@
 *.csv -text
 USB/* -text
 *.hex -text
-USB/CONFIG.TXT whitespace=cr-at-eol
+USB/PROFILE.CFG whitespace=cr-at-eol
 *.hex whitespace=cr-at-eol
 *.csv whitespace=cr-at-eol
