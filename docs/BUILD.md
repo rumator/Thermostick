@@ -16,7 +16,7 @@ python board/flash_build.py
 python tools/release.py
 ```
 
-Use pnpm 10. The first build generates the C configuration tables and standalone demo from src/schema.js. The second builds the packed page, bootloader, application, manifest and USB package. The last checks the images against the published hashes. A different toolchain can change binary layout or exceed the flash limit. Investigate before updating reference files.
+CI uses pnpm 10.24.0 with the frozen lockfile for Terser 5.44.1. Install dependencies before running either build script. The first build generates the C configuration tables and standalone demo from src/schema.js. The second builds the packed page, bootloader, application, manifest and USB package. The last checks the images against the published hashes. A different toolchain can change binary layout or exceed the flash limit. Investigate before updating reference files.
 
 ## Regression checks
 

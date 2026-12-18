@@ -16,6 +16,8 @@ jobs:
           node-version: '24'
       - name: Verify the loader, application, USB blocks, factory image and hashes
         run: python tools/release.py
+      - name: Install locked dashboard dependencies
+        run: npx --yes pnpm@10.24.0 install --frozen-lockfile --ignore-scripts
       - name: Rebuild the offline dashboard and configuration
         run: |
           python build.py
