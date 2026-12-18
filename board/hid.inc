@@ -14,7 +14,7 @@ static void set_paused(bool stop){
 }
 static __attribute__((noinline)) unsigned command20(const uint8_t *p){
  unsigned op=p[2],x=ts_read32(p+4),y=ts_read32(p+8);
- if(!op)return 0;
+ if(!op || op==14)return 0;
  if(request)return 2;
  if(op>=9 && op<=12){
   if(x!=device_tag || y!=0x32555354 || emergency)return 3;
@@ -78,12 +78,16 @@ changed:
 static void hid_reply(uint8_t *p){
  /* Only tagged telemetry requests replace the final sequence field. */
  unsigned last=(!p[2] && ts_read32(p+4)==1)?device_tag:logbook.sequence;
- unsigned err=command20(p);
+ unsigned op=p[2],err=command20(p);
  p[0]='T';p[1]='S';p[2]=err;
  unsigned mode=view.config.value[TS_MODE];
  unsigned state=!sampling_now()?32:mode==TS_MODE_MONITOR?64:mode==TS_MODE_THERMOMETER?128:0;
  unsigned data[]={previous,d.temp,supply_mv,logbook.samples,
   paused|state|((DIAG!=0)<<4)|((!!logbook.writing)<<1)|(emergency<<2)|(scheduled(previous)<<3)|(d.status<<8)|(view.active<<16),
   view.generation,plan_start,plan_end,options,uptime,programmed,erased,shock_count,logbook.pages,last};
+ if(op==14){
+  data[0]=off_seconds;data[1]=dp_high;data[2]=dp_low;
+  data[3]=auto_wakes;data[4]=key_wakes;data[5]=STOPS;data[14]=device_tag;
+ }
  memcpy(p+4,data,sizeof data);
 }

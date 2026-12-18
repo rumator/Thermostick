@@ -414,6 +414,41 @@ button(0,300000)
 assert not rd(0x20004f78) and rd(0x08018000)==0x31474c54
 print('PASS button starts empty logger after clear')
 check_heartbeat()
+def power_test():
+    global ticks,limit
+    clear_storage(0x0800fb00)
+    boot_at(0,7)
+    wr(symbols['quiet_ms'],5000)
+    invoke('link_activity',0,5000)
+    wr(0x40005c44,512)
+    invoke('usb_sleep')
+    assert rd(0x40005c58)==32768
+    wr(0x40005c44,0)
+    invoke('usb_sleep')
+    assert rd(0x40005c40)&3==3 and rd(0x40005c58)==0
+    assert invoke('link_activity',1024,5000)==2
+    mode,pull=rd(0x50000000),rd(0x5000000c)
+    wr(0x50000010,4096)
+    reads=[]
+    h=u.hook_add(UC_HOOK_MEM_READ,lambda *a:reads.append(1),begin=0x40012440,end=0x40012443)
+    for sec in range(8,18):
+        reads.clear()
+        ticks=sec*40;limit=sec
+        invoke('tick')
+        invoke('usb_probe',0)
+        assert reads and rd(0x40005c58)==0
+        assert (rd(0x50000000),rd(0x5000000c))==(mode,pull)
+    u.hook_del(h)
+    wr(0x50000010,0)
+    invoke('usb_probe',0)
+    assert rd(0x40005c58)==32768 and not rd(symbols['quiet_ms'])
+    invoke('usb_sleep')
+    invoke('usb_probe',0)
+    assert rd(0x40005c58)==0
+    invoke('usb_probe',1)
+    assert rd(0x40005c58)==32768
+    print('PASS USB power down, D+ GPIO restore, ADC each second, automatic and manual wake')
+power_test()
 
 # RTC with working oscillator but lost backup domain.
 clear_storage(0x0800fb00)

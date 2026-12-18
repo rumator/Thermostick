@@ -62,25 +62,23 @@ static void wake_start(void){
  wakeup_ok=true;
 }
 static void sleep_stop(void){
- /* Wake on RTC EXTI20, USB EXTI18 or PH0. System clock returns on HSI16. */
+ /* USB is powered down. RTC EXTI20 or PH0 wakes the MCU on HSI16. */
  if(!wakeup_ok)wake_start();
  if(!wakeup_ok){quiet_ms=0;return;}
  W(0xe000e010)=0;
  W(EXT+20)=0x140001;
  RIS&=~1024u;
- H(USB+0x40)=0x1400;
- H(USB+0x40)=0x1408;
- H(USB+0x40)=0x140c;
- W(0x40007000)&=~2u;
+ unsigned power=W(0x40007000)&~2u;
+ W(0x40007000)=power|1u;
  W(0xe000ed10)|=4;
  __asm volatile("sev\nwfe" ::: "memory");
- if(!(W(0x50001c10)&1) && !(ISTR&(1024|0x9000)) && !(RIS&1024)){
+ if(!(W(0x50001c10)&1) && !(RIS&1024)){
   __asm volatile("dsb\nwfe\nisb" ::: "memory");STOPS++;
  }
  W(0xe000ed10)&=~4u;
  W(RCC+8)|=1;
  if(!wait_bits(RCC+8,2,200000))fault();
- H(USB+0x40)=0x1408;H(USB+0x40)=0;
+ W(0x40007000)=power;
  W(0xe000e018)=0;W(0xe000e010)=5;
- if((W(0x50001c10)&1) || (ISTR&(1024|0x9000)))quiet_ms=0;
+ if(W(0x50001c10)&1)quiet_ms=0;
 }

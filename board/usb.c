@@ -258,6 +258,9 @@ void usb_main(void){
  boot_poll();
 #endif
   unsigned v=ISTR;
+#ifdef TS_FLASH
+  if(usb_off)v=0;
+#endif
   d.istr=v;d.frame=H(USB+0x48);d.ep0=EP(0);d.ep1=EP(1);
   if(v&1024){
 #ifdef TS_BOOT
@@ -276,7 +279,8 @@ void usb_main(void){
 #ifdef TS_FLASH
   else if(quiet_ms>=5000 && eco() &&
           clock_ok && !request && !taps && !pressed && !stable && !(W(0x50001c10)&1)){
-   sleep_stop();
+   usb_sleep();
+   if(usb_off)sleep_stop();
   }else if(quiet_ms>=5000){
    /* PRIMASK stays set. A pending SysTick wakes shallow WFI, then is cleared. */
    W(0xe000e010)=7;
