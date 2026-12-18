@@ -4,8 +4,8 @@ from pathlib import Path
 import struct,os,subprocess,shutil
 os.chdir(Path(__file__).resolve().parents[1])
 nm=shutil.which("arm-none-eabi-nm") or next(Path("C:/ST").glob("STM32CubeIDE*/STM32CubeIDE/plugins/*gnu-tools*/tools/bin/arm-none-eabi-nm.exe"))
-symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output([nm,'artifacts/thermostick-222.elf'],text=True).splitlines() if len(l.split())==3}
-data=Path('artifacts/thermostick-222.bin').read_bytes()
+symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output([nm,'artifacts/thermostick-223.elf'],text=True).splitlines() if len(l.split())==3}
+data=Path('artifacts/thermostick-223.bin').read_bytes()
 sp,pc=struct.unpack_from('<II',data,0x2800)
 u=Uc(UC_ARCH_ARM,UC_MODE_MCLASS|UC_MODE_THUMB)
 for a,n in [(0x20000000,20480),(0xe000e000,4096),(0x50000000,8192),(0x40021000,4096),(0x40007000,4096),(0x40002000,8192),(0x1ff80000,4096),(0x40005000,8192),(0x40010000,4096),(0x40012000,4096)]:u.mem_map(a,n)
@@ -92,9 +92,9 @@ print('PASS boot from read-only code, RTC, LCD, ADC, USB, frozen CSV, HTML and l
 
 # Synthetic profiles exercise the linked board code, without touching USB or SWD.
 import zlib
-def profile(mode,alarm=1):
-    values=[0,60,mode,1,0,int(mode!=1),0,0,int(mode!=1),alarm,20,80,0 if alarm else 300,5,1,0,15,1,0,0,1,0,1]
-    raw=struct.pack('<24s23i',b'Test',*values)
+def profile(mode,alarm=1,name=b"Test",high=80,delay=0,latch=1):
+    values=[0,60,mode,1,0,int(mode!=1),0,0,int(mode!=1),alarm,20,high if alarm else 80,delay if alarm else 300,5,latch,0,15,1,0,0,1,0,1]
+    raw=struct.pack('<24s23i',name,*values)
     header=struct.pack('<4I',0x31534d54,0x10000,1,len(raw))
     return header+raw+struct.pack('<II',zlib.crc32(header[4:]+raw),0xfffffffe)
 def boot_at(start,end,cycles=1600000):
@@ -104,10 +104,70 @@ def boot_at(start,end,cycles=1600000):
     wr(0x50001c10,0)
     u.emu_start(pc,0,count=cycles)
     assert rd(sp)==4,hex(rd(sp))
+def lcd():
+    return [rd(0x40002414+8*i)&0xffff for i in range(4)]
+def icons():
+    _,a,b,c=lcd()
+    return (a&1,b&1,c&1,a>>15)
+def display_case(name,mode=0,alarm=1,high=300,delay=0,end=7,latch=1):
+    u.mem_write(0x0800fc00,bytes(0x8400))
+    u.mem_write(0x0800fc00,profile(mode,alarm,name,high,delay,latch))
+    boot_at(0,end)
+off=(0,0,0,0)
+display_case(b'Test',alarm=0)
+assert icons()==off,icons()
+display_case(b'Test')
+assert icons()==(0,1,1,0),icons()
+display_case(b'Test',mode=2,high=80,delay=20)
+assert icons()==(1,0,1,0),icons()
+limit=8
+button(0,240000)
+assert icons()==off,icons()
+display_case(b'Test',mode=1,alarm=0)
+assert icons()==off
+# Decode the four digit masks independently of the indicator bits.
+def read_mode(frame):
+    assert frame[1]&0x8000 and not ((frame[1]|frame[2]|frame[3])&1),frame
+    assert not frame[0]&1 and not (frame[2]|frame[3])&0x8000
+    return tuple(sum(((frame[c]>>(hi if j in (1,2,6) else lo))&1)<<j
+                     for j,c in enumerate([0,0,2,3,2,1,1]))
+                 for lo,hi in [(1,5),(6,10),(11,12),(13,14)])
+for mode,expected in enumerate([(56,92,61,0),(120,118,80,0),(119,56,80,0),(124,56,119,57)]):
+    frames=[]
+    hook_lcd=u.hook_add(UC_HOOK_MEM_WRITE,lambda *a:frames.append(lcd()),begin=0x40002408,end=0x4000240b)
+    display_case(b'Test',mode=mode,alarm=int(mode!=1))
+    u.hook_del(hook_lcd)
+    assert any(read_mode(f)==expected for f in frames if f[1]&0x8000 and f[0]!=65535),(mode,[read_mode(f) for f in frames if f[1]&0x8000 and f[0]!=65535])
+    assert icons()[3]==0
+    for _ in range(6):
+        button(1,13000);button(0,13000)
+    button(0,120000)
+    assert rd(0x20004fa4)==6
+    limit=8
+    button(0,240000)
+    assert read_mode(lcd())==expected
+    limit=11
+    button(0,240000)
+    assert icons()[3]==0 and rd(0x20004f88)==0
+for latch in (0,1):
+    display_case(b'Test',high=230,latch=latch)
+    assert icons()==(1,0,1,0)
+    sensor_raw=24500
+    limit=8
+    button(0,240000)
+    assert rd(sp+76)<225 and rd(0x20004f88)&255==0
+    assert icons()==((1,0,1,0) if latch else (0,1,1,0))
+    button(1,13000);button(0,13000)
+    limit=9
+    button(0,240000)
+    assert icons()==(0,1,1,0)
+    sensor_raw=22408
+print('PASS LCD four profile legends, six taps, check, pending blink and disabled alarms')
 for mode in (0,1,2,3):
     u.mem_write(0x0800fc00,bytes(0x8400))
     u.mem_write(0x0800fc00,profile(mode,int(mode!=1)))
     boot_at(0,7)
+    assert icons()==(off if mode==1 else (1,0,1,0)),(mode,icons())
     assert rd(0x20004f94)==8,(mode,rd(0x20004f94))
     assert rd(sp+84)==(8 if mode in (0,3) else 0)
     assert (b' RUN' if mode in (0,3) else b' LIVE') in sector(231)

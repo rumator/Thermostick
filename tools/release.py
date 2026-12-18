@@ -7,9 +7,9 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "artifacts"
-IMAGE = OUT / "thermostick-222.bin"
+IMAGE = OUT / "thermostick-223.bin"
 UPDATE = OUT / "FIRMWARE.BIN"
-FACTORY = OUT / "ts222-install.hex"
+FACTORY = OUT / "ts223-install.hex"
 
 
 def require(condition, message):

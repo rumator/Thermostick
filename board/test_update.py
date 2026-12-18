@@ -5,7 +5,7 @@ import struct,os,subprocess,shutil
 os.chdir(Path(__file__).resolve().parents[1])
 nm=shutil.which("arm-none-eabi-nm") or next(Path("C:/ST").glob("STM32CubeIDE*/STM32CubeIDE/plugins/*gnu-tools*/tools/bin/arm-none-eabi-nm.exe"))
 symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output([nm,'artifacts/updater.elf'],text=True).splitlines() if len(l.split())==3}
-data=Path('artifacts/thermostick-222.bin').read_bytes()
+data=Path('artifacts/thermostick-223.bin').read_bytes()
 fw=Path('artifacts/FIRMWARE.BIN').read_bytes()
 u=Uc(UC_ARCH_ARM,UC_MODE_MCLASS|UC_MODE_THUMB)
 for a,n in [(0x20000000,20480),(0x40022000,4096),(0x08000000,196608)]:u.mem_map(a,n)

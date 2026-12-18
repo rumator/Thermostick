@@ -57,6 +57,7 @@ static __attribute__((noinline)) unsigned command20(const uint8_t *p){
   if(!ts_configure(&view,staging,x,&m.detail))return 6;
   if(view.generation==generation)return 0;
 changed:
+  message(10+view.config.value[TS_MODE]);
   mounted_generation=view.generation;
   logbook.closed=logbook.new_run=true;
   view.pending=view.active=view.latched=NORMAL;view.post=0;view.total=0;finished=false;

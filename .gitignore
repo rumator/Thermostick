@@ -3,9 +3,9 @@ __pycache__/
 .venv/
 node_modules/
 artifacts/*
-!artifacts/thermostick-222.bin
+!artifacts/thermostick-223.bin
 !artifacts/FIRMWARE.BIN
-!artifacts/ts222-install.hex
+!artifacts/ts223-install.hex
 board/history.inc
 board/ntc.inc
 board/steps.inc

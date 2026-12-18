@@ -34,7 +34,7 @@ with sync_playwright() as pw:
  for lang,title in [('cs','Žluté tlačítko'),('en','Yellow button')]:
   p.click('#'+lang)
   p.locator('nav button').nth(2).click()
-  assert all(x in p.text_content('#guide') for x in ['rtc (rtr)','PAUS','FULL','UPd','bAt','AvG','UTC_OFFSET',*map(str,range(9901,9907))])
+  assert all(x in p.text_content('#guide') for x in ['PROFILE','LoG','tHr','ALr','bLAC','6×','rtc (rtr)','PAUS','FULL','UPd','bAt','AvG','UTC_OFFSET',*map(str,range(9901,9907))])
   p.get_by_text(title,exact=True).click()
   assert '5×' in p.inner_text('#guide') and 'CLEAR.TXT' in p.text_content('#guide')
  p.click('#cs')

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.3 · Development
+
+- Display the current operating mode with PROFILE on startup, configuration changes and six taps.
+- Show a check for normal samples, a flashing cross during the alarm delay and a steady cross for active or latched alarms.
+- [LCD reference](FLASH-223.md#lcd-reference) · [Verification](AUDIT-223.md)
+
 ## 2.2.2
 
 - Seed a lost RTC from the Windows system directory creation time with the configured UTC offset.

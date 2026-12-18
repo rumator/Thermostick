@@ -1,4 +1,4 @@
-# ThermoStick 2.2.2 | Návrh konfigurace
+# ThermoStick 2.2.3 | Návrh konfigurace
 # Uložte jako CONFIG.TXT v UTF-8. Používejte desetinnou tečku.
 
 # === Zařízení ===

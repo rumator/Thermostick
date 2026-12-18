@@ -12,7 +12,7 @@ void ts_digits(ts_frame *f,unsigned n){
     *f=(ts_frame){{0}};
     for(unsigned i=0;i<4;i++){add(f,i,masks[n%10]);n/=10;}
 }
-bool ts_temperature(ts_frame *f,int16_t tenths,bool fahrenheit,bool run,bool alarm){
+bool ts_temperature(ts_frame *f,int16_t tenths,bool fahrenheit,bool run,enum ts_indicator indicator){
     int v=tenths;
     if(fahrenheit)v=(v*9+(v<0?-2:2))/5+320;
     *f=(ts_frame){{0}};
@@ -27,7 +27,8 @@ bool ts_temperature(ts_frame *f,int16_t tenths,bool fahrenheit,bool run,bool ala
     f->com[3]|=1u<<12;
     f->com[fahrenheit?3:2]|=1u<<15;
     if(run)f->com[0]|=1;
-    if(alarm){f->com[3]|=1;f->com[1]|=1;}
+    /* The diagonal is shared. Only one of COM1 and COM2 may join it. */
+    if(indicator){f->com[3]|=1;f->com[indicator]|=1;}
     return true;
 }
 
@@ -35,8 +36,11 @@ void ts_label(ts_frame *f,unsigned id){
     /* 1 test, 2 Lo, 3 Hi, 4 AvG, 5 bAt, 6 PAUS, 7 FULL, 8 UPd, 9 rtc */
     static const uint8_t glyphs[][4]={
       {0},{127,127,127,127},{0,56,92,0},{0,118,6,0},{119,28,61,0},
-      {124,119,120,0},{115,119,62,109},{113,62,56,56},{62,115,94,0},{80,120,88,0}};
+      {124,119,120,0},{115,119,62,109},{113,62,56,56},{62,115,94,0},{80,120,88,0},
+      /* PROFILE follows TS_MODE order: LoG, tHr, ALr, bLAC. */
+      {56,92,61,0},{120,118,80,0},{119,56,80,0},{124,56,119,57}};
     *f=(ts_frame){{0}};
+    if(id>=10)f->com[1]=1u<<15;
     if(id==1){for(unsigned i=0;i<4;i++)f->com[i]=0xffff;return;}
     for(unsigned i=0;i<4;i++)add(f,3-i,glyphs[id][i]);
 }

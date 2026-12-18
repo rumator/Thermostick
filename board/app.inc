@@ -35,7 +35,7 @@ static unsigned step_seconds(unsigned utc){
  return (options&2) && utc<fast_until && base>1?base/5+1:base;
 }
 static void message(unsigned id){
- show_label=id;label_until=previous+2;
+ show_label=id;label_until=previous+(id>=10?3:2);
 }
 
 #include "journal.inc"
@@ -191,7 +191,7 @@ static void tick(void){
  if(visible)blanked=false;
  if(!emergency && quiet_ms>=5000 && eco() && (paused || utc<next_sample) && !pressed && !armed){
   if(blanked)return;
-  if(visible && !paused && view.total && !v[TS_DISPLAY_ROTATE] && utc>until+1 && v[TS_DISPLAY]==TS_DISPLAY_ALWAYS && !d.status)return;
+  if(visible && !paused && !view.pending && view.total && !v[TS_DISPLAY_ROTATE] && utc>until+1 && v[TS_DISPLAY]==TS_DISPLAY_ALWAYS && !d.status)return;
  }
  d.status=sense(&raw,&t);d.adc=raw;t+=v[TS_OFFSET];d.temp=t;
  if(supply_mv){
@@ -233,7 +233,16 @@ static void tick(void){
      if(phase==1)shown=view.run_min;
      if(phase==2)shown=view.run_max;
     }
-    if(utc<until && screen==5)ts_digits(&f,supply_mv);else ts_temperature(&f,shown,v[TS_UNIT]==TS_UNIT_F,sampling_now() && (v[TS_MODE]==TS_MODE_LOGGER || v[TS_MODE]==TS_MODE_BLACKBOX),view.latched!=NORMAL);
+    if(utc<until && screen==5)ts_digits(&f,supply_mv);
+    else{
+     bool measuring=sampling_now();
+     enum ts_indicator icon=TS_NONE;
+     if(v[TS_ALARM] && v[TS_MODE]!=TS_MODE_THERMOMETER){
+      if(view.latched)icon=TS_CROSS;
+      else if(measuring && view.total)icon=view.pending?(utc&1):TS_CHECK;
+     }
+     ts_temperature(&f,shown,v[TS_UNIT]==TS_UNIT_F,measuring && (v[TS_MODE]==TS_MODE_LOGGER || v[TS_MODE]==TS_MODE_BLACKBOX),icon);
+    }
    }
   }
   if(low)f.com[0]|=1u<<15;
@@ -298,6 +307,7 @@ static void app_start(void){
  d.valid=logbook.samples;
  show_label=1;label_until=now_utc()+1;
  tick();
+ if(show_label==1)message(10+v[TS_MODE]);
  for(unsigned i=0;i<650000 && previous && !logbook.writing && logbook.samples<4 && !paused && v[TS_INTERVAL]==1 && !d.status && v[TS_MODE]==TS_MODE_LOGGER;i++){
   unsigned sec=W(0x40002800)&127;(void)W(0x40002804);
   if(sec!=(((previous%60)/10)*16+previous%10))tick();
@@ -329,7 +339,7 @@ static void poll_app(void){
   ms++;if(!(ms&255))feed();
   if(armed && (int32_t)(ms-armed)>=0)request=armed=0;
   if(taps && !pressed && (int32_t)(ms-deadline)>=0){
-   screen=taps;if(taps>1)message(taps);until=previous+7;taps=0;W(0x20004fa4)=screen;
+   screen=taps;if(taps>1)message(taps==6?10u+view.config.value[TS_MODE]:taps);until=previous+7;taps=0;W(0x20004fa4)=screen;
   }
   if(quiet_ms<5000)quiet_ms++;
   unsigned level=W(0x50001c10)&1;
@@ -345,7 +355,7 @@ static void poll_app(void){
     H(USB+0x58)=0;
     for(volatile unsigned i=0;i<100000;i++){}
     snapshot();H(USB+0x58)=0x8000;
-    }else{taps=taps%5+1;deadline=ms+420;}
+    }else{taps=taps%6+1;deadline=ms+420;}
    }
   }
   if(pressed && !long_press && ms-down>=2000){
@@ -377,6 +387,7 @@ static void poll_app(void){
   if(!emergency && m.clock_request && !synchronize(m.clock_request) && !clock_ok)paused=true;
   if(m.imported==ACCEPTED && (!m.clock_request || TSTATE==0 || view.generation!=mounted_generation)){
    if(view.generation!=mounted_generation){
+    message(10+view.config.value[TS_MODE]);
     logbook.closed=logbook.new_run=true;
     logbook.compact=(options&1) && view.config.value[TS_MODE]==TS_MODE_LOGGER;
     view.pending=view.active=view.latched=NORMAL;view.post=0;view.total=0;finished=false;

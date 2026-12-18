@@ -82,7 +82,7 @@ function errors(v){
 }
 function config(){
  const out=effective(values);
- let lines=['# ThermoStick 2.2.2 | '+t('Návrh konfigurace','Configuration draft'),'# '+t('Uložte jako CONFIG.TXT v UTF-8. Používejte desetinnou tečku.','Save as CONFIG.TXT in UTF-8. Use a decimal point.')];
+ let lines=['# ThermoStick 2.2.3 | '+t('Návrh konfigurace','Configuration draft'),'# '+t('Uložte jako CONFIG.TXT v UTF-8. Používejte desetinnou tečku.','Save as CONFIG.TXT in UTF-8. Use a decimal point.')];
  for(let f of schema){
   if(f.length===2){lines.push('','# === '+f[lang]+' ===');continue}
   let [k,d,c,b,a]=f;lines.push('# '+t(c,b)+' | '+spec(a)+' | '+t('výchozí','default')+' '+d,k+'='+out[k]);

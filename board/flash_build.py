@@ -4,7 +4,7 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 gcc=Path(shutil.which("arm-none-eabi-gcc") or next(Path("C:/ST").glob("STM32CubeIDE*/STM32CubeIDE/plugins/*gnu-tools*/tools/bin/arm-none-eabi-gcc.exe")))
 def tool(n):return gcc.with_name("arm-none-eabi-"+n+gcc.suffix)
-elf=Path('artifacts/thermostick-222.elf')
+elf=Path('artifacts/thermostick-223.elf')
 elf.parent.mkdir(exist_ok=True)
 subprocess.run([sys.executable,'board/ntc.py'],check=True)
 sources=['firmware/'+f+'.c' for f in 'log store config disk recorder inbox display msc'.split()]
@@ -26,7 +26,7 @@ head,js=page.split(b'<script>',1)
 js,end=js.rsplit(b'</script>',1)
 minified=subprocess.check_output(['node','-e',"""require('terser').minify(require('fs').readFileSync(0,'utf8'),{toplevel:true,compress:{passes:2}}).then(r=>process.stdout.write(r.code))"""],input=js)
 page=head+b'<script>'+minified+b'</script>'+end
-gz=zopfli.gzip.compress(page,numiterations=10)
+gz=zopfli.gzip.compress(page,numiterations=30)
 Path('board/packed.htm').write_bytes(prefix+base64.b64encode(gz)+tail)
 Path('board/web.bin').write_bytes(struct.pack('<HH',len(prefix),len(gz))+prefix+gz+tail)
 for boot in [True,False]:

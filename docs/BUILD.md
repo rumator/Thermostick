@@ -32,7 +32,7 @@ python board/test_panel.py $chrome artifacts/snapshot.htm
 
 The ARM suite builds its own simulated disk and synthetic data before the browser tests. It exercises boot, ADC, LCD, clock recovery, FAT writes, interrupted updates, corruption and power cuts. Browser tests use local pages and mock HID. None of these commands programs a physical device.
 
-For an intentional release, review the version strings, paths and linker limits. Run `python tools/release.py --write` to regenerate the two-range HEX and SHA256SUMS from the reviewed image. Then repeat verification. The application in 2.2.2 uses 53,688 of 53,760 bytes. Check size after every UI edit.
+For an intentional release, review the version strings, paths and linker limits. Run `python tools/release.py --write` to regenerate the two-range HEX and SHA256SUMS from the reviewed image. Then repeat verification. The application in 2.2.3 uses 53,637 of 53,760 bytes. Check size after every UI edit.
 
 ## Hardware checks
 
