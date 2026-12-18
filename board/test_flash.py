@@ -441,10 +441,27 @@ def power_test():
     u.hook_del(h)
     wr(0x50000010,0)
     invoke('usb_probe',0)
-    assert rd(0x40005c58)==32768 and not rd(symbols['quiet_ms'])
+    assert rd(0x40005c58)==32768
+    invoke('link_activity',1024,5000)
+    assert not rd(symbols['quiet_ms'])
+    wr(symbols['quiet_ms'],5000)
+    invoke('link_activity',0,5000)
     invoke('usb_sleep')
     invoke('usb_probe',0)
     assert rd(0x40005c58)==0
+    for _ in range(58):invoke('usb_probe',0)
+    assert rd(0x40005c58)==0
+    invoke('usb_probe',0)
+    assert rd(0x40005c58)==32768 and rd(symbols['timed_wakes'])==1
+    invoke('link_activity',512,5000)
+    invoke('usb_sleep')
+    wr(0x50000010,2048)
+    invoke('usb_probe',0)
+    wr(0x50000010,0)
+    invoke('usb_probe',0)
+    assert rd(0x40005c58)==32768 and rd(symbols['auto_wakes'])==2
+    invoke('link_activity',1024,5000)
+    invoke('usb_sleep')
     invoke('usb_probe',1)
     assert rd(0x40005c58)==32768
     print('PASS USB power down, D+ GPIO restore, ADC each second, automatic and manual wake')

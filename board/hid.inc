@@ -87,7 +87,7 @@ static void hid_reply(uint8_t *p){
   view.generation,plan_start,plan_end,options,uptime,programmed,erased,shock_count,logbook.pages,last};
  if(op==14){
   data[0]=off_seconds;data[1]=dp_high;data[2]=dp_low;
-  data[3]=auto_wakes;data[4]=key_wakes;data[5]=STOPS;data[14]=device_tag;
+  data[3]=auto_wakes;data[4]=key_wakes;data[5]=STOPS;data[6]=dm_high;data[7]=timed_wakes;data[14]=device_tag;
  }
  memcpy(p+4,data,sizeof data);
 }

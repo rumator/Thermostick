@@ -21,3 +21,21 @@ Normal and ECO profiles power down the USB transceiver after five seconds of bus
 With USB held in reset and powered down, the firmware briefly samples PA12 as an input with a weak pull-up, then restores its GPIO settings. Low suggests a host pull-down and triggers USB reattachment. A stuck low input limits repeated attempts to about once every two minutes. A debounced button press also restores the USB interface. This is a data-line heuristic, not a VBUS measurement.
 
 For bench diagnostics, read-only HID operation 14 returns six little-endian uint32 counters starting at byte 4. In order they count offline probes, high readings, low readings, automatic reattachments, button reattachments and returns from WFE. Reattachments count attempts. Verify successful enumeration separately. All counters reset at startup.
+
+The meter displayed 11 to 40 microamps while running RC1. The board reported 110 low readings and no high readings, including when disconnected. One automatic attempt and a button wake were recorded. The operator needed the button.
+
+## 2.5.0-rc2
+
+RC2 briefly gates the USB clock and probes both data lines as inputs while the transceiver is off. A falling level opens an attach window. After 60 consecutive offline checks without a transition it opens a window for one RTC interval anyway. The push button remains available. USB bus activity returns the application to its normal connected state. An inactive port returns to power-down. The timer adds periodic load, so the RC1 readings do not establish RC2 average battery current.
+
+Operation 14 retains the first six counters. High and low refer to D+. Words 6 and 7 (zero-based) report D- high readings and timed windows. The automatic counter tracks line transitions only.
+
+Three trials on one physical board produced the following changes in the operation 14 counters.
+
+| Trial | Offline checks | D+ high | D- high | Trigger for successful enumeration |
+| --- | ---: | ---: | ---: | --- |
+| First | 48 | 0 | 0 | Button |
+| Short disconnect | 5 | 1 | 1 | Data line transition |
+| Longer disconnect | 60 | 0 | 0 | Timed window |
+
+All three remounts preserved 66 samples and the profile generation. The line transition alone was unreliable. A timed reattach was confirmed on this PC. Allow roughly a minute plus host enumeration time, or tap the button to request an immediate connection. The test did not determine average current across the full minute.

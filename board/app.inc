@@ -8,7 +8,9 @@ static ts_recorder view;
 static ts_log logbook;
 #include "nv.inc"
 static bool storage_ok,mounted,usb_off;
-static unsigned off_seconds,dp_high,dp_low,auto_wakes,key_wakes,retry_after;
+static unsigned off_seconds,dp_high,dp_low,auto_wakes,key_wakes,dm_high,timed_wakes;
+static unsigned line_seen,probe_age;
+static bool usb_window;
 static uint32_t quiet_ms;
 static uint32_t mounted_generation,previous,next_sample,wake_until;
 #include "rtc.inc"
@@ -335,10 +337,9 @@ static void app_start(void){
  }
  snapshot();
 }
-/* The board has no confirmed VBUS sense pin. Check the host pull-down
- * only when the transceiver is powered down. PA12 is never driven. */
+/* Power down before switching D-/D+ to GPIO. Never drive the bus. */
 static __attribute__((noinline)) void usb_sleep(void){
- if(usb_off || (ISTR&(512|1024|0x8000)))return;
+ if(usb_off || usb_window || (ISTR&(512|1024|0x8000)))return;
  H(USB+0x40)=1;H(USB+0x58)=0;H(USB+0x40)=3;ISTR=0;
  d.configured=d.address=pending=0;hid_out=false;
  usb_off=true;
@@ -347,31 +348,41 @@ static __attribute__((noinline)) void usb_probe(bool button){
  if(!usb_off)return;
  if(button)key_wakes++;
  else{
-  const unsigned pa=0x50000000u,mask=3u<<24;
-  unsigned mode=W(pa),pull=W(pa+12);
+  const unsigned pa=0x50000000u,mask=15u<<22;
+  unsigned mode=W(pa),pull=W(pa+12),apb=W(RCC+0x38);
+  W(RCC+0x38)=apb&~(1u<<23);(void)W(RCC+0x38);
   W(pa)=mode&~mask;
-  W(pa+12)=(pull&~mask)|(1u<<24);
+  W(pa+12)=(pull&~mask)|(5u<<22);
   for(volatile unsigned i=0;i<100;i++)__asm volatile("nop");
-  bool floating=(W(pa+16)&(1u<<12))!=0;
+  unsigned lines=(W(pa+16)>>11)&3;
   W(pa+12)=pull;W(pa)=mode;
+  W(RCC+0x38)=apb;(void)W(RCC+0x38);
   off_seconds++;
-  if(floating){dp_high++;retry_after=0;return;}
-  dp_low++;
-  /* Bound false wakes on boards where D+ is permanently loaded. */
-  if(retry_after){retry_after--;return;}
-  retry_after=120;auto_wakes++;
+  if(lines&2)dp_high++;else dp_low++;
+  if(lines&1)dm_high++;
+  /* A host can pull either previously floating line low. If the board
+   * masks both levels, offer one RTC interval of real USB every minute. */
+  unsigned fell=line_seen&~lines;
+  line_seen=lines;
+  probe_age++;
+  if(fell)auto_wakes++;
+  else if(probe_age>=60)timed_wakes++;
+  else return;
+  usb_window=true;
  }
+ probe_age=0;
  H(USB+0x40)=1;
  for(volatile unsigned i=0;i<20000;i++){}
  H(USB+0x40)=0;ISTR=0;H(USB+0x50)=0;
- usb_off=false;quiet_ms=0;
+ usb_off=false;
+ if(button)quiet_ms=0;
  H(USB+0x58)=0x8000;
 }
 /* SOF and bus events identify an active host, not VBUS or cell presence. */
 static __attribute__((noinline)) unsigned link_activity(unsigned flags,unsigned idle){
  if(usb_off)return 2;
  if(flags&(512|1024|0x8000)){
-  if(flags&(512|0x8000))retry_after=0;
+  usb_window=false;probe_age=0;line_seen=0;
   if(d.configured)mounted=true;
   quiet_ms=0;
  }else if(idle>=5000)mounted=false;
@@ -387,6 +398,7 @@ static void poll_app(void){
   tick();
   if(slow)W(RCC+12)&=~0xf0u;
   if(usb_off)usb_probe(false);
+  else if(usb_window)usb_window=false;
  }
  /* 16 MHz HSI, SysTick wraps at 1 ms. Missed ticks only lengthen a hold. */
  static uint32_t ms,down;

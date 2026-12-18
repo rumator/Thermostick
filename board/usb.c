@@ -280,7 +280,7 @@ void usb_main(void){
   else if(quiet_ms>=5000 && eco() &&
           clock_ok && !request && !taps && !pressed && !stable && !(W(0x50001c10)&1)){
    usb_sleep();
-   if(usb_off)sleep_stop();
+   if(usb_off || usb_window)sleep_stop();
   }else if(quiet_ms>=5000){
    /* PRIMASK stays set. A pending SysTick wakes shallow WFI, then is cleared. */
    W(0xe000e010)=7;
