@@ -427,44 +427,29 @@ def power_test():
     invoke('usb_sleep')
     assert rd(0x40005c40)&3==3 and rd(0x40005c58)==0
     assert invoke('link_activity',1024,5000)==2
-    mode,pull=rd(0x50000000),rd(0x5000000c)
-    wr(0x50000010,4096)
     reads=[]
     h=u.hook_add(UC_HOOK_MEM_READ,lambda *a:reads.append(1),begin=0x40012440,end=0x40012443)
-    for sec in range(8,18):
+    for sec in range(8,14):
         reads.clear()
         ticks=sec*40;limit=sec
         invoke('tick')
         invoke('usb_probe',0)
-        assert reads and rd(0x40005c58)==0
-        assert (rd(0x50000000),rd(0x5000000c))==(mode,pull)
+        assert reads and rd(0x40005c58)==(32768 if sec==13 else 0)
     u.hook_del(h)
-    wr(0x50000010,0)
-    invoke('usb_probe',0)
-    assert rd(0x40005c58)==32768
+    # Arm the short RTC wakeup. A bus reset alone must not restart quiet_ms.
+    wr(0x40002810,0x007f00ff)
+    wr(0x4000280c,0x34)
+    invoke('wake_start')
+    assert rd(0x40002814)==511 and rd(0x40002808)&0x4407==0x4400
     invoke('link_activity',1024,5000)
-    assert not rd(symbols['quiet_ms'])
+    assert rd(symbols['quiet_ms'])==5000
+    invoke('link_activity',512,5000)
+    assert not rd(symbols['quiet_ms']) and rd(symbols['host_wakes'])==1
+    invoke('wake_start')
+    assert rd(0x40002814)==0 and rd(0x40002808)&0x4407==0x4404
+    wr(0x4000280c,0x30)
     wr(symbols['quiet_ms'],5000)
     invoke('link_activity',0,5000)
-    invoke('usb_sleep')
-    invoke('usb_probe',0)
-    assert rd(0x40005c58)==0
-    for _ in range(185):
-        invoke('usb_probe',0)
-        assert rd(0x40005c58)==0 and rd(0x40005c40)&3==3
-    # Reject a single spurious high reading, then detect a sustained edge.
-    wr(0x50000010,2048)
-    invoke('usb_probe',0)
-    wr(0x50000010,0)
-    invoke('usb_probe',0)
-    assert rd(0x40005c58)==0
-    wr(0x50000010,2048)
-    invoke('usb_probe',0)
-    invoke('usb_probe',0)
-    wr(0x50000010,0)
-    invoke('usb_probe',0)
-    assert rd(0x40005c58)==32768 and rd(symbols['auto_wakes'])==2
-    invoke('link_activity',1024,5000)
     invoke('usb_sleep')
     invoke('usb_probe',1)
     assert rd(0x40005c58)==32768
@@ -478,13 +463,12 @@ def power_test():
     wr(symbols['quiet_ms'],5000)
     invoke('link_activity',0,5000)
     invoke('usb_sleep')
-    for level in (6144,6144,0,0):
-        wr(0x50000010,level)
+    for i in range(30):
         invoke('usb_probe',0)
-        assert rd(0x40005c58)==0
-    invoke('usb_probe',1)
-    assert rd(0x40005c58)==32768
-    print('PASS no timed USB wake, D+/D- filtering, ADC each second, ECO button-only wake')
+        assert rd(0x40005c58)==(32768 if i==29 else 0)
+    invoke('link_activity',0x8000,5000)
+    assert rd(symbols['host_wakes'])==1
+    print('PASS NORMAL 6 s, ECO 30 s, short RTC window, RESET vs host, ADC and manual wake')
 power_test()
 
 # RTC with working oscillator but lost backup domain.

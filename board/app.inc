@@ -8,8 +8,8 @@ static ts_recorder view;
 static ts_log logbook;
 #include "nv.inc"
 static bool storage_ok,mounted,usb_off;
-static unsigned off_seconds,dp_high,dp_low,auto_wakes,key_wakes,dm_high;
-static unsigned line_seen,previous_lines;
+static unsigned off_seconds,auto_wakes,key_wakes,probe_age,probe_timeouts,host_wakes;
+static unsigned probe_guard;
 static bool usb_window;
 static uint32_t quiet_ms;
 static uint32_t mounted_generation,previous,next_sample,wake_until;
@@ -337,7 +337,7 @@ static void app_start(void){
  }
  snapshot();
 }
-/* Power down before switching D-/D+ to GPIO. Never drive the bus. */
+/* No GPIO sensing. Briefly present the USB pull-up while the CPU sleeps. */
 static __attribute__((noinline)) void usb_sleep(void){
  if(usb_off || usb_window || (ISTR&(512|1024|0x8000)))return;
  H(USB+0x40)=1;H(USB+0x58)=0;H(USB+0x40)=3;ISTR=0;
@@ -349,27 +349,12 @@ static __attribute__((noinline)) void usb_probe(bool button){
  if(button)key_wakes++;
  else{
   off_seconds++;
-  if(view.config.value[TS_POWER_MODE]!=TS_POWER_MODE_NORMAL)return;
-  const unsigned pa=0x50000000u,mask=15u<<22;
-  unsigned mode=W(pa),pull=W(pa+12),apb=W(RCC+0x38);
-  W(RCC+0x38)=apb&~(1u<<23);(void)W(RCC+0x38);
-  W(pa)=mode&~mask;
-  W(pa+12)=(pull&~mask)|(5u<<22);
-  for(volatile unsigned i=0;i<100;i++)__asm volatile("nop");
-  unsigned lines=(W(pa+16)>>11)&3;
-  W(pa+12)=pull;W(pa)=mode;
-  W(RCC+0x38)=apb;(void)W(RCC+0x38);
-  if(lines&2)dp_high++;else dp_low++;
-  if(lines&1)dm_high++;
-  /* Require two high samples before accepting a falling line. No
-   * periodic attach: some boards always read low even without a host. */
-  unsigned fell=line_seen&~lines;
-  line_seen=previous_lines&lines;
-  previous_lines=lines;
-  if(!fell)return;
+  unsigned period=view.config.value[TS_POWER_MODE]==TS_POWER_MODE_ECO?30u:6u;
+  if(++probe_age<period)return;
   auto_wakes++;
   usb_window=true;
  }
+ probe_age=0;probe_guard=0;
  H(USB+0x40)=1;
  for(volatile unsigned i=0;i<20000;i++){}
  H(USB+0x40)=0;ISTR=0;H(USB+0x50)=0;
@@ -381,7 +366,14 @@ static __attribute__((noinline)) void usb_probe(bool button){
 static __attribute__((noinline)) unsigned link_activity(unsigned flags,unsigned idle){
  if(usb_off)return 2;
  if(flags&(512|1024|0x8000)){
-  usb_window=false;previous_lines=line_seen=0;
+  /* A wake edge alone is not a host. Give RESET time to reach SOF
+   * or a transfer without entering the normal five-second active hold. */
+  if(usb_window && !(flags&(512|0x8000))){
+   if(!probe_guard)probe_guard=80;
+   return 2;
+  }
+  if(usb_window)host_wakes++;
+  usb_window=false;probe_guard=probe_age=0;
   if(d.configured)mounted=true;
   quiet_ms=0;
  }else if(idle>=5000)mounted=false;
@@ -397,12 +389,15 @@ static void poll_app(void){
   tick();
   if(slow)W(RCC+12)&=~0xf0u;
   if(usb_off)usb_probe(false);
-  else if(usb_window)usb_window=false;
+  else if(usb_window && !(ISTR&0x8600)){
+   usb_window=false;probe_guard=0;probe_timeouts++;
+  }
  }
  /* 16 MHz HSI, SysTick wraps at 1 ms. Missed ticks only lengthen a hold. */
  static uint32_t ms,down;
  static bool long_press;
  if(W(0xe000e010)&(1u<<16)){
+  if(probe_guard)probe_guard--;
   if(ms==10000)W(0x20004fe4)=0;
   ms++;if(!(ms&255))feed();
   static unsigned pending_ms;
@@ -416,7 +411,7 @@ static void poll_app(void){
   else if(++stable>=30){
    stable=0;pressed=level;
    if(level){
-    usb_probe(true);
+    usb_window=false;probe_guard=0;usb_probe(true);
     quiet_ms=0;down=ms;long_press=false;
     wake_until=previous+view.config.value[TS_DISPLAY_TIMEOUT];
    }else if(!long_press){

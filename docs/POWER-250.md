@@ -51,3 +51,13 @@ The mA recording showed two roughly five-second high-current intervals 69 second
 The application uses binary search over the same 1,502 ADC thresholds as the SRAM test. At most 11 binary-search iterations replace up to 1,500 sequential steps. All 65,536 possible ADC input words were compared with the RC2 conversion including out-of-range values. For ADC raw 22408 (24.1 C), Unicorn counted 49,999 / 49,989 / 50,001 instructions in tick at simulated seconds 8–10 on RC2 and 6,034 / 6,024 / 6,036 on RC3. Those are emulator instruction counts only. Wall time and battery life remain unverified.
 
 Read-only HID operation 14 reserves word 7 as zero. Word 0 counts offline checks including ECO. GPIO counters only advance in NORMAL. The ARM regression covers 185 consecutive low probes, a single false high, both data lines, manual fallback and ECO.
+
+## 2.5.0-rc4
+
+The board read both data lines low on all 100 RC3 checks in the observed session. RC4 removes GPIO probing. After five seconds of bus inactivity and entry to STOP, NORMAL presents USB every six offline seconds and ECO every 30. A short press can attach immediately. PERFORMANCE and cold boot retain direct USB startup.
+
+During an attach attempt the RTC wakeup timer switches from the calendar second to 512 ticks of LSE/16 (nominally 250 ms). The firmware leaves calendar time and prescalers unchanged. RTC wake restores the normal timer on the next sleep. A USB wake edge or reset can start a short guard period. Only SOF or a transfer qualifies the host for the normal active hold. Computer enumeration takes additional time.
+
+Read-only HID operation 14 now reports offline checks, timed-out windows, host responses, automatic attempts, button attempts, STOP returns, probe age and window flag in words 0 to 7. These counters diagnose events and cannot measure energy.
+
+On one NORMAL-mode board, RC4 reported 36 offline checks, five timeouts, one host response, six automatic attempts, zero button attempts and 50 STOP returns. Windows mounted the disk. The profile, 66 samples and events matched the pre-update files byte for byte. ECO timing was checked in emulation only. Actual power draw has not been measured.

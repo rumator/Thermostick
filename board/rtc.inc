@@ -47,14 +47,19 @@ static __attribute__((noinline)) bool set_calendar(uint32_t utc){
  TSTATE=clock_ok?0:2;
  return clock_ok;
 }
-static void wake_start(void){
+static bool short_wake;
+static __attribute__((noinline)) void wake_start(void){
+ wakeup_ok=false;
  if(!clock_ok || W(RTC+16)!=0x007f00ff)return;
  unlock_rtc();
  RCR&=~(0x4400u);
  if(!wait_bits(RTC+12,4,100000)){WPR=255;return;}
- W(RTC+20)=0;
+ /* 512 ticks of LSE/16 = 250 ms. Outside a probe, return to the
+  * calendar second clock. Leave the RTC calendar and prescalers intact. */
+ short_wake=usb_window;
+ W(RTC+20)=short_wake?511:0;
  RIS&=~1024u;
- RCR=(RCR&~7u)|0x4404;
+ RCR=(RCR&~7u)|(short_wake?0x4400u:0x4404u);
  WPR=255;
  W(0x40010008)=(W(0x40010008)&~15u)|5;
  W(EXT+4)|=0x140001;W(EXT+8)|=0x140001;
@@ -63,8 +68,8 @@ static void wake_start(void){
 }
 static void sleep_stop(void){
  /* RTC and PH0 wake STOP. Only the brief attach window needs USB wake. */
- if(!wakeup_ok)wake_start();
- if(!wakeup_ok){quiet_ms=0;return;}
+ if(!wakeup_ok || short_wake!=usb_window)wake_start();
+ if(!wakeup_ok){usb_window=false;quiet_ms=0;return;}
  W(0xe000e010)=0;
  W(EXT+20)=0x140001;
  RIS&=~1024u;
@@ -84,7 +89,9 @@ static void sleep_stop(void){
  W(0x40007000)=power;
  W(0xe000e018)=0;W(0xe000e010)=5;
  if(usb_window){H(USB+0x40)=0x1408;H(USB+0x40)=0;}
- if((W(0x50001c10)&1) || (usb_window && (ISTR&0x9400))){
-  usb_window=false;quiet_ms=0;
+ if(W(0x50001c10)&1){usb_window=false;quiet_ms=0;}
+ else if(usb_window){
+  if(ISTR&0x9400)probe_guard=80;
+  else if(RIS&1024){usb_window=false;probe_timeouts++;probe_guard=0;}
  }
 }

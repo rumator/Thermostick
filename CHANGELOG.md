@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0-rc4 · Automatic USB connection
+
+- Offer USB for a short interval every six offline checks in NORMAL or 30 in ECO. A tap still opens USB immediately.
+- Require host traffic before resuming the full active hold. Retain the RC3 temperature lookup.
+
 ## 2.5.0-rc3 · Battery operation
 
 - Power down USB during STOP. Drop periodic USB attach attempts. Tap once to connect from ECO or if NORMAL does not detect the computer.

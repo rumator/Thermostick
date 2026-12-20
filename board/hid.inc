@@ -86,8 +86,8 @@ static void hid_reply(uint8_t *p){
   paused|state|((DIAG!=0)<<4)|((!!logbook.writing)<<1)|(emergency<<2)|(scheduled(previous)<<3)|(d.status<<8)|(view.active<<16),
   view.generation,plan_start,plan_end,options,uptime,programmed,erased,shock_count,logbook.pages,last};
  if(op==14){
-  data[0]=off_seconds;data[1]=dp_high;data[2]=dp_low;
-  data[3]=auto_wakes;data[4]=key_wakes;data[5]=STOPS;data[6]=dm_high;data[7]=0;data[14]=device_tag;
+  data[0]=off_seconds;data[1]=probe_timeouts;data[2]=host_wakes;
+  data[3]=auto_wakes;data[4]=key_wakes;data[5]=STOPS;data[6]=probe_age;data[7]=usb_window;data[14]=device_tag;
  }
  memcpy(p+4,data,sizeof data);
 }

@@ -277,7 +277,7 @@ void usb_main(void){
    service(v&15);
   }else if(v)ISTR=(uint16_t)~v;
 #ifdef TS_FLASH
-  else if(quiet_ms>=5000 && eco() &&
+  else if(quiet_ms>=5000 && !probe_guard && eco() &&
           clock_ok && !request && !taps && !pressed && !stable && !(W(0x50001c10)&1)){
    usb_sleep();
    if(usb_off || usb_window)sleep_stop();
