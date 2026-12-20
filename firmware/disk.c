@@ -144,7 +144,7 @@ bool ts_mount(ts_disk *d,const ts_recorder *r,const uint8_t *html,uint32_t size)
     d->html_size=size-4-gz+4*((gz+2)/3);
     if(CSV+sectors(d->csv_size)>9900)return false;
     static const char *names[]={"LOGGER","THERMOMETER","MONITOR","BLACKBOX"};
-    char *p=text(d->status,"ThermoStick 2.5.0-rc2\r\n");
+    char *p=text(d->status,"ThermoStick 2.5.0-rc3\r\n");
     p=text(p,r->config.name);p=text(p,"\r\n");
     p=report(p,"VDD mV = ",supply_mv);
     p=text(p,names[r->config.value[TS_MODE]]);

@@ -4,13 +4,9 @@
 #define ADC 0x40012400u
 #define PA 0x50000000u
 #define RCC 0x40021000u
-#ifdef TS_FLASH
-#include "steps.inc"
-#else
 static const uint16_t thresholds[]={
 #include "ntc.inc"
 };
-#endif
 static bool wait_flag(unsigned reg,unsigned mask,unsigned value){
     for(unsigned i=0;i<100000;i++)if((R(reg)&mask)==value)return true;
     return false;
@@ -75,20 +71,7 @@ done:
     R(RCC+0x24)&=~512u;
     R(RCC+0x34)&=~512u;
     if(status)return status;
-#ifdef TS_FLASH
-    if(*raw<=INITIAL)return 4;
-    unsigned level=INITIAL+STEP0,step=STEP0;
-    int t=1000;
-    if(*raw<=level){*temperature=t;return 0;}
-    for(unsigned i=0;i<sizeof steps;i++){
-        unsigned x=steps[i];
-        for(unsigned j=0;j<3;j++){
-            step+=x%5-2;x/=5;level+=step;t--;
-            if(*raw<=level){*temperature=t;return 0;}
-        }
-    }
-    return 4;
-#else
+    /* Search the same ADC boundaries used by the SRAM probe. */
     if(*raw<=thresholds[0] || *raw>thresholds[1501])return 4;
     unsigned lo=1,hi=1502;
     while(lo<hi){
@@ -98,5 +81,4 @@ done:
     }
     *temperature=1001-(int32_t)lo;
     return 0;
-#endif
 }

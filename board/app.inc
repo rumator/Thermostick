@@ -8,8 +8,8 @@ static ts_recorder view;
 static ts_log logbook;
 #include "nv.inc"
 static bool storage_ok,mounted,usb_off;
-static unsigned off_seconds,dp_high,dp_low,auto_wakes,key_wakes,dm_high,timed_wakes;
-static unsigned line_seen,probe_age;
+static unsigned off_seconds,dp_high,dp_low,auto_wakes,key_wakes,dm_high;
+static unsigned line_seen,previous_lines;
 static bool usb_window;
 static uint32_t quiet_ms;
 static uint32_t mounted_generation,previous,next_sample,wake_until;
@@ -348,6 +348,8 @@ static __attribute__((noinline)) void usb_probe(bool button){
  if(!usb_off)return;
  if(button)key_wakes++;
  else{
+  off_seconds++;
+  if(view.config.value[TS_POWER_MODE]!=TS_POWER_MODE_NORMAL)return;
   const unsigned pa=0x50000000u,mask=15u<<22;
   unsigned mode=W(pa),pull=W(pa+12),apb=W(RCC+0x38);
   W(RCC+0x38)=apb&~(1u<<23);(void)W(RCC+0x38);
@@ -357,20 +359,17 @@ static __attribute__((noinline)) void usb_probe(bool button){
   unsigned lines=(W(pa+16)>>11)&3;
   W(pa+12)=pull;W(pa)=mode;
   W(RCC+0x38)=apb;(void)W(RCC+0x38);
-  off_seconds++;
   if(lines&2)dp_high++;else dp_low++;
   if(lines&1)dm_high++;
-  /* A host can pull either previously floating line low. If the board
-   * masks both levels, offer one RTC interval of real USB every minute. */
+  /* Require two high samples before accepting a falling line. No
+   * periodic attach: some boards always read low even without a host. */
   unsigned fell=line_seen&~lines;
-  line_seen=lines;
-  probe_age++;
-  if(fell)auto_wakes++;
-  else if(probe_age>=60)timed_wakes++;
-  else return;
+  line_seen=previous_lines&lines;
+  previous_lines=lines;
+  if(!fell)return;
+  auto_wakes++;
   usb_window=true;
  }
- probe_age=0;
  H(USB+0x40)=1;
  for(volatile unsigned i=0;i<20000;i++){}
  H(USB+0x40)=0;ISTR=0;H(USB+0x50)=0;
@@ -382,7 +381,7 @@ static __attribute__((noinline)) void usb_probe(bool button){
 static __attribute__((noinline)) unsigned link_activity(unsigned flags,unsigned idle){
  if(usb_off)return 2;
  if(flags&(512|1024|0x8000)){
-  usb_window=false;probe_age=0;line_seen=0;
+  usb_window=false;previous_lines=line_seen=0;
   if(d.configured)mounted=true;
   quiet_ms=0;
  }else if(idle>=5000)mounted=false;

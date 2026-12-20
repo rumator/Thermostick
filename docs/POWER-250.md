@@ -39,3 +39,15 @@ Three trials on one physical board produced the following changes in the operati
 | Longer disconnect | 60 | 0 | 0 | Timed window |
 
 All three remounts preserved 66 samples and the profile generation. The line transition alone was unreliable. A timed reattach was confirmed on this PC. Allow roughly a minute plus host enumeration time, or tap the button to request an immediate connection. The test did not determine average current across the full minute.
+
+## 2.5.0-rc3
+
+The mA recording showed two roughly five-second high-current intervals 69 seconds apart after startup. It does not establish their cause. RC3 removes the timer-based USB attachment attempt altogether. With a continuously powered board, a tap may be needed after plugging into a PC. Cold boot still starts USB immediately.
+
+- NORMAL retains data-line detection. A falling line must follow two consecutive high probes on that line. If the disk stays absent, tap once.
+- ECO does not probe data lines. Tap after connecting to wake USB from STOP.
+- PERFORMANCE keeps its previous behavior. The sampling schedule, LCD heartbeat, settings format and loader images are unchanged.
+
+The application uses binary search over the same 1,502 ADC thresholds as the SRAM test. At most 11 binary-search iterations replace up to 1,500 sequential steps. All 65,536 possible ADC input words were compared with the RC2 conversion including out-of-range values. For ADC raw 22408 (24.1 C), Unicorn counted 49,999 / 49,989 / 50,001 instructions in tick at simulated seconds 8–10 on RC2 and 6,034 / 6,024 / 6,036 on RC3. Those are emulator instruction counts only. Wall time and battery life remain unverified.
+
+Read-only HID operation 14 reserves word 7 as zero. Word 0 counts offline checks including ECO. GPIO counters only advance in NORMAL. The ARM regression covers 185 consecutive low probes, a single false high, both data lines, manual fallback and ECO.

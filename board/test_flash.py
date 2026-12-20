@@ -449,13 +449,17 @@ def power_test():
     invoke('usb_sleep')
     invoke('usb_probe',0)
     assert rd(0x40005c58)==0
-    for _ in range(58):invoke('usb_probe',0)
-    assert rd(0x40005c58)==0
-    invoke('usb_probe',0)
-    assert rd(0x40005c58)==32768 and rd(symbols['timed_wakes'])==1
-    invoke('link_activity',512,5000)
-    invoke('usb_sleep')
+    for _ in range(185):
+        invoke('usb_probe',0)
+        assert rd(0x40005c58)==0 and rd(0x40005c40)&3==3
+    # Reject a single spurious high reading, then detect a sustained edge.
     wr(0x50000010,2048)
+    invoke('usb_probe',0)
+    wr(0x50000010,0)
+    invoke('usb_probe',0)
+    assert rd(0x40005c58)==0
+    wr(0x50000010,2048)
+    invoke('usb_probe',0)
     invoke('usb_probe',0)
     wr(0x50000010,0)
     invoke('usb_probe',0)
@@ -464,7 +468,23 @@ def power_test():
     invoke('usb_sleep')
     invoke('usb_probe',1)
     assert rd(0x40005c58)==32768
-    print('PASS USB power down, D+ GPIO restore, ADC each second, automatic and manual wake')
+    clear_storage(0x0800fb00)
+    raw=bytearray(profile(1,0))
+    struct.pack_into('<i',raw,116,1)  # POWER_MODE=ECO
+    struct.pack_into('<I',raw,132,zlib.crc32(raw[4:132]))
+    u.mem_write(0x0800fc00,bytes(raw))
+    boot_at(0,7)
+    wr(0x40005c44,0)
+    wr(symbols['quiet_ms'],5000)
+    invoke('link_activity',0,5000)
+    invoke('usb_sleep')
+    for level in (6144,6144,0,0):
+        wr(0x50000010,level)
+        invoke('usb_probe',0)
+        assert rd(0x40005c58)==0
+    invoke('usb_probe',1)
+    assert rd(0x40005c58)==32768
+    print('PASS no timed USB wake, D+/D- filtering, ADC each second, ECO button-only wake')
 power_test()
 
 # RTC with working oscillator but lost backup domain.

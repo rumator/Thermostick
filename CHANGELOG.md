@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0-rc3 · Battery operation
+
+- Power down USB during STOP. Drop periodic USB attach attempts. Tap once to connect from ECO or if NORMAL does not detect the computer.
+- Use binary search for temperature conversion. See [measurements and test limits](docs/POWER-250.md).
+
 ## 2.4.4 · Thermometer startup
 
 - Start in Thermometer mode when no profile is saved. Blink the temperature unit without taking extra readings in ECO.
