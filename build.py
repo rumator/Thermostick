@@ -10,7 +10,7 @@ app=(src/'update.js').read_text(encoding='utf8').split('function recovery()')[0]
 # Keep the standalone demo within the portable FAT16 file budget.
 app=subprocess.check_output(['node','-e',"require('terser').minify(require('fs').readFileSync(0,'utf8'),{compress:{passes:2},mangle:{toplevel:true,reserved:['readData','readEvents','parse','config']}}).then(r=>process.stdout.write(r.code))"],input=app.encode()).decode()
 page=(src/'index.html').read_text(encoding='utf8').replace('/*APP*/',app)
-assert len(page.encode())<=65536, 'Standalone page exceeds 64 KiB'
+assert len(page.encode())<=144*512, 'Standalone page exceeds 72 KiB'
 (usb/'START.HTM').write_bytes(page.encode())
 config=subprocess.check_output(['node','-'],input=(schema+'\nprocess.stdout.write(config())').encode())
 assert len(config)<=8192

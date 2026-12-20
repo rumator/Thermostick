@@ -1,7 +1,13 @@
 #include "disk.h"
 #include <string.h>
 /* 1 boot + 2 x 17 FAT + 2 root + 4096 one-sector clusters. */
-enum { DATA=ROOT_LBA+2, HTML=2, CONFIG=130, STATUS=132, CSV=133, LINE=20 };
+enum { DATA=ROOT_LBA+2, HTML=2,
+#ifdef TS_FLASH
+       CONFIG=130,
+#else
+       CONFIG=146, /* 144 sectors for the uncompressed reference UI */
+#endif
+       STATUS=CONFIG+2, CSV=STATUS+1, LINE=20 };
 static void put16(uint8_t *p,uint16_t n){p[0]=n;p[1]=n>>8;}
 static char *text(char *p,const char *s){while(*s)*p++=*s++;return p;}
 static char *number(char *p,uint32_t v,unsigned n){
@@ -127,7 +133,7 @@ static void event_sector(const ts_disk *d,unsigned off,uint8_t *p){
 #define ROW_BYTES LINE
 #endif
 bool ts_mount(ts_disk *d,const ts_recorder *r,const uint8_t *html,uint32_t size){
-    if(!size || size>65536 || !html || !r->ready || r->running || r->log.samples>124362)return false;
+    if(!size || size>(CONFIG-HTML)*512u || !html || !r->ready || r->running || r->log.samples>124362)return false;
     d->source=r;d->html=html;d->html_size=size;
     d->config_size=ts_format_config(&r->config,d->config,sizeof d->config);
     if(!d->config_size)return false;
@@ -144,7 +150,7 @@ bool ts_mount(ts_disk *d,const ts_recorder *r,const uint8_t *html,uint32_t size)
     d->html_size=size-4-gz+4*((gz+2)/3);
     if(CSV+sectors(d->csv_size)>9900)return false;
     static const char *names[]={"LOGGER","THERMOMETER","MONITOR","BLACKBOX"};
-    char *p=text(d->status,"ThermoStick 2.5.0-rc4\r\n");
+    char *p=text(d->status,"ThermoStick 2.5.0-rc5\r\n");
     p=text(p,r->config.name);p=text(p,"\r\n");
     p=report(p,"VDD mV = ",supply_mv);
     p=text(p,names[r->config.value[TS_MODE]]);

@@ -61,3 +61,11 @@ During an attach attempt the RTC wakeup timer switches from the calendar second 
 Read-only HID operation 14 now reports offline checks, timed-out windows, host responses, automatic attempts, button attempts, STOP returns, probe age and window flag in words 0 to 7. These counters diagnose events and cannot measure energy.
 
 On one NORMAL-mode board, RC4 reported 36 offline checks, five timeouts, one host response, six automatic attempts, zero button attempts and 50 STOP returns. Windows mounted the disk. The profile, 66 samples and events matched the pre-update files byte for byte. ECO timing was checked in emulation only. Actual power draw has not been measured.
+
+## RC5 power selector
+
+Overview shows the saved power preference. Eco checks for a PC every 30 seconds, Normal every 6 seconds and Performance keeps USB awake. The preference persists across USB connections. The controller handles sleep and wake automatically within that preference. Enumeration takes additional time.
+
+On the device page, a click requests a power-only settings commit. Operation 13 takes the expected profile generation, mode (0 Normal, 1 Eco, 2 Performance) and device tag at byte offsets 4, 8 and 12 as little-endian 32-bit words. A stale generation requires reopening the refreshed page. Changing power keeps the run and alarm state. Other pending edits stay in the form. Standalone previews without a connection only change the draft.
+
+Operation 0 with word at offset 8 set to 1 requests extended telemetry. Response word 8 stores mode plus one in bits 8 to 15 and retains schedule options in the low byte. Zero in the mode field indicates legacy telemetry. Operation 13 returns the same extension.

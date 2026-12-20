@@ -69,10 +69,44 @@ function displayLive(temp,mv,n,flags,pages,state){
  }
  c.font='bold 34px system-ui';c.fillText('°C',347,47)
 }
+const powerKeys=['NORMAL','ECO','PERFORMANCE'];
+function powerState(mode){
+ if(!mode)return;
+ powerMode=mode;
+ if(!$('power'))return;
+ powerKeys.forEach(k=>$('p'+k).setAttribute('aria-pressed',k===mode));
+ put('cadence',mode==='PERFORMANCE'?t('USB stále aktivní','USB always active'):t('Kontrola USB po ','USB check every ')+(mode==='ECO'?30:6)+' s')
+}
+function powerBar(){
+ const name=t('Spotřeba','Power mode');
+ $('signal').insertAdjacentHTML('afterend','<article class="row" id="power"><div><b>'+name+'</b><br><small id="cadence"></small></div><div id="choices" role="group" aria-label="'+name+'"></div><small role="status" id="powerMsg"></small></article>');
+ for(const [i,path] of [[1,'M20 3C14 8 4 3 4 14a7 7 0 0 0 7 6C20 20 21 10 20 3ZM3 22l12-12'],[0,'M3 19a10 10 0 1 1 18 0ZM12 14l5-6M11 14a1 1 0 1 0 2 0 1 1 0 1 0-2 0'],[2,'M14 2 4 14h7l-1 8 10-13h-7Z']]){
+  const k=powerKeys[i];
+  btn($('choices'),'p'+k,'',async()=>{
+   if(writing||powerMode===k)return;
+   const demo=!deviceStatus&&!verified;
+   put('powerMsg','…');
+   await transaction(async()=>{
+    if(!demo){
+     if(!verified)await openDevice();
+     rev=await rpc(13,rev,i,new Uint8Array(Uint32Array.of(diag[13]??healthData.id).buffer))
+    }
+    powerState(k);
+    values.POWER_MODE=k;
+    if($('POWER_MODE'))$('POWER_MODE').value=k;
+    refresh();
+    return demo?t('Náhled','Preview'):t('Uloženo','Saved')
+   });
+   put('powerMsg',$('hidMsg').textContent)
+  }).innerHTML=icon(path)+k[0]+k.slice(1).toLowerCase()
+ }
+ powerState(powerMode)
+}
 function dashboard(files){
  $('wizard')?.remove();
  const home=$('home'),hero=home.querySelector('.hero');
  home.insertAdjacentHTML('afterbegin','<div id="strip" class="row"></div><article id="signal" class="row" hidden><canvas role="img" width="410" height="118" id="lcd"></canvas><b id="metrics"></b></article>');
+ powerBar();
  if(deviceStatus){
   let err=deviceStatus.match(/(?:SENSOR|STORAGE) ERROR/g);
   detailsLine($('strip'),t('Snímek','Snapshot')+' · '+(err?err.join(' · '):deviceStatus.split(/\r?\n/)[3]),+deviceStatus.match(/VDD mV = (\d+)/)?.[1],recording?.times.length||0,diag[6]);

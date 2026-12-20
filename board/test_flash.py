@@ -626,9 +626,9 @@ wr(sp+20,1)
 invoke('link_activity',512,5000)
 invoke('snapshot')
 assert b'LOGGER STOP' in sector(295)
-def telemetry(tag):
+def telemetry(tag,extended=0):
     addr=0x20004100
-    u.mem_write(addr,struct.pack('<2sBBI',b'TS',0,7,tag).ljust(64,bytes(1)))
+    u.mem_write(addr,struct.pack('<2sBBII',b'TS',0,7,tag,extended).ljust(64,bytes(1)))
     invoke('hid_reply',addr)
     return struct.unpack('<15I',u.mem_read(addr+4,60))
 assert telemetry(1)[14]==zlib.crc32(bytes(12))
@@ -646,6 +646,19 @@ assert not cmd(2)
 assert not cmd(3,int(datetime(2031,1,2,tzinfo=timezone.utc).timestamp())) and is_paused()
 invoke('snapshot')
 print('PASS unchanged profile, clock sync in both directions and USB logging gate')
+device=struct.pack('<I',telemetry(1)[14])
+for target in (1,1,2,0):
+    before=telemetry(1,1)
+    g=before[5]
+    assert cmd(13,g+1,target,device) and cmd(13,g,3,device) and cmd(13,g,target,bytes(4))
+    assert not cmd(13,g,target,device)
+    after=telemetry(1,1)
+    assert after[8]>>8==target+1 and after[8]&255==telemetry(1)[8]
+    assert after[5]==g+(before[8]>>8!=target+1)
+    assert is_paused() and before[3:5]==after[3:5]
+    invoke('snapshot')
+    assert sector(293).rstrip(bytes(1))==same.replace(b'POWER_MODE=NORMAL',b'POWER_MODE='+[b'NORMAL',b'ECO',b'PERFORMANCE'][target])
+print('PASS power-only changes, no-op, bad tag, bounds and stale generation')
 
 for entry in range(1,6):delete_files([entry])
 delete_files(range(1,6))

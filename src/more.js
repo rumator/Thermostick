@@ -6,7 +6,7 @@ function btn(parent,id,name,fn){
 async function rpc(op,x=0,y=0,extra=[]){
  if(reply||!hid?.opened||(op&&verified!==hid))throw Error(t('Připojte ThermoStick','Connect ThermoStick'));
  const p=new Uint8Array(64),v=new DataView(p.buffer);
- p.set([84,83,op,nonce=nonce%255+1]);v.setUint32(4,x,true);v.setUint32(8,y,true);p.set(extra,12);
+ p.set([84,83,op,nonce=nonce%255+1]);v.setUint32(4,x,true);v.setUint32(8,op?y:1,true);p.set(extra,12);
  const r=await new Promise((ok,bad)=>{
   const done=(err,d)=>{clearTimeout(timeout);reply=null;err?bad(err):ok(d)};
   const timeout=setTimeout(()=>done(Error(t('Bez odpovědi','Timeout'))),3500);
@@ -15,11 +15,13 @@ async function rpc(op,x=0,y=0,extra=[]){
  });
  if(r.getUint8(2))throw Error(t('Odmítnuto, kód ','Rejected, code ')+r.getUint8(2));
  const data=Array.from({length:15},(_,i)=>r.getUint32(4+i*4,true));
- const [time,,mv,n,flags,g,start,end,opt,up,writes,erases,shocks,pages]=data;
+ const [time,,mv,n,flags,g,start,end,raw,up,writes,erases,shocks,pages]=data;
  if(!op){
   if(diag.length && data[14]!==diag[13])throw Error(t('Jiné zařízení. Otevřete jeho START.HTM.','Device mismatch. Open its START.HTM.'));
   verified=hid;clockSample={time,flags}
  }
+ const opt=raw&255;
+ if((!op||op===13)&&raw>>8)powerState(powerKeys[(raw>>8)-1]);
  if(rev==null)rev=g;
  let temp=r.getInt32(8,true)/10;
  if(!(flags&0xff00)&&time&&live.at(-1)?.time!==time){live.push({temp,time});if(live.length>300)live.shift()}
@@ -27,7 +29,7 @@ async function rpc(op,x=0,y=0,extra=[]){
  displayLive(temp,mv,n,flags,pages,state);
  put('reading',(flags&0xff00?'ERR':temp.toFixed(1)+' °C')+' · '+state+' · '+mv+' mV');
  put('liveInfo',n+t(' vzorků',' samples')+' · '+up+' s · '+pages+'/767 · FLASH '+writes+' / '+erases+' · Δ ≥ 1 °C × '+shocks);
- healthData={utc:flags&2||!time?null:time,mv,samples:n,flags,generation:g,plan_start:start,plan_end:end,options:opt,uptime:up,writes,erases,shocks,pages,temp_C:flags&0xff00?null:temp,sensor:flags>>8&255,alarm:flags>>16};
+ healthData={id:data[14],utc:flags&2||!time?null:time,mv,samples:n,flags,generation:g,plan_start:start,plan_end:end,options:opt,uptime:up,writes,erases,shocks,pages,temp_C:flags&0xff00?null:temp,sensor:flags>>8&255,alarm:flags>>16};
  put('details','ID '+(diag[13]??data[14])+' · '+(100*pages/767).toFixed(1)+' % · RTC '+(healthData.utc?new Date(time*1000).toISOString():'REL')+' · ADC '+(flags>>8&255)+' · Alarm '+(flags>>16));
  const a=live.map(q=>q.temp),lo=Math.min(...a),hi=Math.max(...a);
  $('trace').setAttribute('points',a.map((z,i)=>[i*580/Math.max(1,a.length-1),78-67*(z-lo)/Math.max(.1,hi-lo)]).join(' '));
@@ -47,17 +49,18 @@ async function transaction(fn){
  }catch(e){put('hidMsg',e.message);if(page===1)put('notice',e.message)}
  finally{writing=false}
 }
+async function openDevice(){
+  if(!navigator.hid)throw Error('ThermoStick · Chrome / Edge');
+  const [dev]=await navigator.hid.requestDevice({filters:[{vendorId:0xcafe,productId:0x4075,usagePage:0xff31}]});
+  if(!dev)throw Error('—');
+  return attach(dev);
+}
 function connectPanel(){
  const panel=$('online');
  panel.innerHTML='<article><h2>'+t('Živé měření','Live readings')+'</h2><p>'+t('V Chrome nebo Edge vyberte ThermoStick. Graf uchová posledních 300 bodů po dobu otevření stránky. Data na disku se obnoví až při novém připojení.','Choose ThermoStick in Chrome or Edge. The chart keeps the last 300 points while the page is open. Drive files refresh on remount.')+'</p><div class="row" id="controls"></div><p role="status" id="hidMsg"></p><strong id="reading">—</strong><svg viewBox="0 0 580 90" width="100%"><polyline id="trace" fill="none" stroke="#58ebc6" stroke-width="2"/></svg><small id="liveInfo"></small></article><article id="plan"><h2>'+t('Plán a paměť','Schedule and storage')+'</h2><label>Start UTC <input type="datetime-local" id="begin"></label><label>Stop UTC <input type="datetime-local" id="finish"></label><label><input id="adaptive" type="checkbox">'+t('Zrychlit na 2 min při změně ≥ 1 °C','Sample faster for 2 min after a ≥ 1 °C change')+'</label><label><input id="compress" type="checkbox">'+t('Komprese v režimu záznamníku','Logger compression')+'</label><p>'+t('Při výpadku mohou chybět poslední 4 hodnoty. Prázdné časy vypnou plán. Plán vyžaduje UTC.','Power loss may discard the last 4 values. Empty times disable scheduling. Schedules require UTC.')+'</p></article><article id="health"></article>';
  $('plan').insertAdjacentHTML('beforeend','<label><input id="dst" type="checkbox">Windows RTC + LCD · CET/CEST (Praha)</label>');
  const controls=$('controls');
- btn(controls,'connect',t('Připojit','Connect'),()=>transaction(async()=>{
-  if(!navigator.hid)throw Error('ThermoStick · Chrome / Edge');
-  const [dev]=await navigator.hid.requestDevice({filters:[{vendorId:0xcafe,productId:0x4075,usagePage:0xff31}]});
-  if(!dev)throw Error('—');
-  return attach(dev);
- })).className='primary';
+ btn(controls,'connect',t('Připojit','Connect'),()=>transaction(openDevice)).className='primary';
  for(let [op,label] of [[1,'Start'],[2,t('Pauza','Pause')],[3,t('Nastavit čas','Set time')]])btn(controls,'op'+op,label,()=>transaction(()=>rpc(op,Math.floor(Date.now()/1000))));
  btn($('plan'),'savePlan',t('Uložit plán do ThermoSticku','Save schedule to ThermoStick'),()=>transaction(()=>{
   let date=id=>$(id).value?Date.parse($(id).value+'Z')/1000:0;
@@ -70,7 +73,7 @@ function connectPanel(){
   const buf=new TextEncoder().encode(config().split(/\r?\n/).filter(x=>x&&!x.startsWith('#')).join('\n')+'\n');
   if(buf.length>512)throw Error('512 B');
   for(let i=0;i<buf.length;i+=52){const part=buf.slice(i,i+52);await rpc(5,i,part.length,part)}
-  rev=await rpc(6,buf.length,crc(buf),new Uint8Array(Uint32Array.of(rev).buffer));
+  rev=await rpc(6,buf.length,crc(buf),new Uint8Array(Uint32Array.of(rev).buffer));powerState(values.POWER_MODE);
  })).className='primary';
  const health=$('health');
  health.innerHTML='<h2>'+t('Diagnostika','Diagnostics')+'</h2>';

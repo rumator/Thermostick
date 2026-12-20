@@ -9,12 +9,16 @@ with sync_playwright() as pw:
  p.set_default_timeout(5500)
  p.add_init_script('''{
  const events=new EventTarget();
- window.ops=[];window.flags=0;
+ window.ops=[];window.flags=0;window.power=1;
  const device={vendorId:0xcafe,productId:0x4075,collections:[{usagePage:0xff31}],
  async open(){this.opened=true},async sendReport(_,cmd){
  ops.push(cmd[2]);let r=cmd.slice();r[2]=0;
  let v=new DataView(r.buffer);
- [window.clock??1700000000,-54,3000,150,flags,1,0,0,0,31,20,1,0,5,window.tag??2077607535].forEach((q,i)=>v.setUint32(4+i*4,q,true));
+ if(cmd[2]===13){
+  window.args=[v.getUint32(4,true),v.getUint32(8,true),v.getUint32(12,true)];
+  if(window.rejectPower)r[2]=3;else window.power=args[1]+1
+ }
+ [window.clock??1700000000,-54,3000,150,flags,1,0,0,power<<8,31,20,1,0,5,window.tag??2077607535].forEach((q,i)=>v.setUint32(4+i*4,q,true));
  this.oninputreport({data:v})
  }};
  window.plug=()=>events.dispatchEvent(new Event("connect"));
@@ -24,6 +28,18 @@ with sync_playwright() as pw:
  p.goto(Path(sys.argv[2]).resolve().as_uri())
  p.wait_for_selector('#signal')
  assert p.evaluate('ops.filter(x=>x===3).length')==1
+ assert p.get_attribute('#pNORMAL','aria-pressed')=='true'
+ p.click('#pECO')
+ assert p.evaluate('args.slice(1)')==[1,2077607535]
+ assert p.input_value('#POWER_MODE')=='ECO' and '30 s' in p.inner_text('#cadence')
+ p.evaluate('window.rejectPower=true')
+ p.click('#pPERFORMANCE')
+ assert p.get_attribute('#pECO','aria-pressed')=='true' and '3' in p.inner_text('#powerMsg')
+ p.evaluate('window.rejectPower=false')
+ p.click('#pPERFORMANCE')
+ assert p.input_value('#POWER_MODE')=='PERFORMANCE'
+ p.click('#pNORMAL')
+ assert p.evaluate('ops.filter(x=>x===13).length===4&&!ops.includes(6)')
  for flags,delta,want in [(0,2,0),(0,10,1),(2,0,1),(4,30,0),(16,30,0)]:
   p.evaluate('([f,d])=>{unplug();ops=[];window.flags=f;window.clock=Math.floor(Date.now()/1000)-d;plug()}',[flags,delta])
   p.wait_for_selector('#signal')

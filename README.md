@@ -2,9 +2,13 @@
 
 **A reusable USB temperature logger for the STM32L073CZT6.** Plug it into a computer, open `START.HTM` and inspect the recording, change the settings or read the manual. The page runs offline in Czech and English.
 
-**v2.4.4 · [verification record](AUDIT-240.md)** · [Česky](README.cs.md) · [Installation](docs/INSTALL.md) · [Build and test](docs/BUILD.md) · [Release notes](CHANGELOG.md)
+**v2.5.0-rc5 · [power and USB tests](docs/POWER-250.md)** · [Česky](README.cs.md) · [Installation](docs/INSTALL.md) · [Build and test](docs/BUILD.md) · [Release notes](CHANGELOG.md)
 
 ![Offline dashboard showing the interactive chart with synthetic readings](docs/images/overview-en.png)
+
+## Power modes
+
+Choose **Eco** (30-second USB checks), **Normal** (6-second checks) or **Performance** (USB always awake) on Overview. A click saves only the power mode. Tap the device button to wake USB immediately.
 
 ## First connection
 
@@ -36,7 +40,7 @@ At a one-minute interval, 19,942 uncompressed samples cover about **13 days 20 h
 
 ## Pick the right file
 
-The `240` filenames identify the 2.4 memory layout. The application in these images is **2.4.4**. Download the files to your computer and use the method below. Never copy a package onto the device volume.
+The `240` filenames identify the 2.4 memory layout. The application in these images is **2.5.0-rc5**. Download the files to your computer and use the method below. Never copy a package onto the device volume.
 
 | Starting point | Download | Effect |
 | --- | --- | --- |

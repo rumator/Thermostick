@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0-rc5 · Dashboard power selector
+
+- Select Eco, Normal or Performance from Overview. The device saves the power preference independently of the rest of the profile.
+- Show the active preference and USB check interval. Reject stale generations and mismatched devices.
+- Verify upgrades from 2.4.4 on three boards with loader stages A/B 3.2. Profile, measurement and event files matched byte for byte.
+
 ## 2.5.0-rc4 · Automatic USB connection
 
 - Offer USB for a short interval every six offline checks in NORMAL or 30 in ECO. A tap still opens USB immediately.

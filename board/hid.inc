@@ -25,6 +25,17 @@ static __attribute__((noinline)) unsigned command20(const uint8_t *p){
   request=op;return 0;
  }
  if(emergency || DIAG || !storage_ok || m.ejected)return 2;
+ /* Power-only change: keep the current run, alarms and sampling deadline. */
+ if(op==13){
+  if(ts_read32(p+12)!=device_tag || x!=view.generation || y>TS_POWER_MODE_PERFORMANCE)return 3;
+  if(view.config.value[TS_POWER_MODE]==(int)y)return 0;
+  ts_config next=view.config;
+  next.value[TS_POWER_MODE]=y;
+  uint32_t seq;
+  if(ts_save_settings(&view.eeprom,&next,&seq)!=VALID)return 6;
+  view.config=next;view.generation=mounted_generation=seq;
+  staged=0;checkpoint_run();return DIAG?4:0;
+ }
  if(op==8)return x!=device_tag || y>11 || !save_label(p+12,y);
  if(op==1 || op==2){
   if(view.config.value[TS_MODE]==TS_MODE_THERMOMETER || !clock_ok)return 3;
@@ -85,6 +96,9 @@ static void hid_reply(uint8_t *p){
  unsigned data[]={previous,d.temp,supply_mv,logbook.samples,
   paused|state|((DIAG!=0)<<4)|((!!logbook.writing)<<1)|(emergency<<2)|(scheduled(previous)<<3)|(d.status<<8)|(view.active<<16),
   view.generation,plan_start,plan_end,options,uptime,programmed,erased,shock_count,logbook.pages,last};
+ /* Opt-in extension, zero means an older device. */
+ if((!op && ts_read32(p+8)==1) || op==13)
+  data[8]|=(view.config.value[TS_POWER_MODE]+1u)<<8;
  if(op==14){
   data[0]=off_seconds;data[1]=probe_timeouts;data[2]=host_wakes;
   data[3]=auto_wakes;data[4]=key_wakes;data[5]=STOPS;data[6]=probe_age;data[7]=usb_window;data[14]=device_tag;

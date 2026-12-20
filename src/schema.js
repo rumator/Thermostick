@@ -30,7 +30,7 @@ const schema=[
 ['CSV_SEPARATOR','SEMICOLON','Oddělovač polí CSV','CSV field separator',['SEMICOLON','COMMA','TAB']],
 ['DECIMAL_SEPARATOR','COMMA','Desetinný oddělovač CSV','CSV decimal separator',['DOT','COMMA']]
 ];
-const labels={YES:['Ano','Yes'],NO:['Ne','No'],C:['°C','°C'],F:['°F','°F'],LOGGER:['Záznamník','Logger'],THERMOMETER:['Teploměr','Thermometer'],MONITOR:['Hlídání mezí','Monitor'],BLACKBOX:['Černá skříňka','Black box'],CIRCULAR:['Přepsat nejstarší','Overwrite oldest'],STOP:['Zastavit','Stop'],ALWAYS:['Trvale','Always on'],BUTTON:['Po stisku','On button press'],OFF:['Vypnuto','Off'],NORMAL:['Automatická · USB / ECO','Automatic · USB / Eco'],ECO:['Úsporná','Eco'],PERFORMANCE:['Vysoký výkon','Performance'],SEMICOLON:['Středník','Semicolon'],COMMA:['Čárka','Comma'],DOT:['Tečka','Period'],TAB:['Tabulátor','Tab']};
+const labels={YES:['Ano','Yes'],NO:['Ne','No'],C:['°C','°C'],F:['°F','°F'],LOGGER:['Záznamník','Logger'],THERMOMETER:['Teploměr','Thermometer'],MONITOR:['Hlídání mezí','Monitor'],BLACKBOX:['Černá skříňka','Black box'],CIRCULAR:['Přepsat nejstarší','Overwrite oldest'],STOP:['Zastavit','Stop'],ALWAYS:['Trvale','Always on'],BUTTON:['Po stisku','On button press'],OFF:['Vypnuto','Off'],NORMAL:['Normal','Normal'],ECO:['Eco','Eco'],PERFORMANCE:['Performance','Performance'],SEMICOLON:['Středník','Semicolon'],COMMA:['Čárka','Comma'],DOT:['Tečka','Period'],TAB:['Tabulátor','Tab']};
 const fields=schema.filter(f=>f.length>2),defaults=()=>Object.fromEntries(fields.map(f=>f.slice(0,2)));
 let lang=0,values=defaults(),page=0;
 const t=(cs,en)=>lang?en:cs,choices=a=>a===true?['YES','NO']:Array.isArray(a)&&typeof a[0]==='string'?a:null;

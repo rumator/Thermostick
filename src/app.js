@@ -398,4 +398,5 @@ if(window.tsSnapshot){
  if(csv.trim().includes('\n'))recording=readData(csv.trim());
  notices=readEvents(events.trim());
 }
+let powerMode=values.POWER_MODE;
 render();

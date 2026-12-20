@@ -1,6 +1,8 @@
-# ThermoStick 2.4.4 · [výsledky testů](AUDIT-240.md)
+# ThermoStick 2.5.0-rc5 · [testy spotřeby a USB](docs/POWER-250.md)
 
 Opakovaně použitelný USB teploměr se záznamem teploty pro desku s STM32L073CZT6. Česká i anglická aplikace, návod a konfigurace jsou uložené přímo v zařízení. K běžnému používání stačí prohlížeč.
+
+Na Přehledu vyberte **Eco** (kontrola USB každých 30 s), **Normal** (každých 6 s) nebo **Performance** (USB stále aktivní). Kliknutím uložíte jen režim spotřeby. Krátkým stiskem tlačítka USB probudíte ihned.
 
 [English](README.md) · [Podrobný návod](docs/INSTALL.md#česky) · [Význam symbolů LCD](FLASH-223.md#co-znamená-údaj-na-lcd) · [Konfigurace](docs/INSTALL.md#česky)
 
@@ -25,7 +27,7 @@ Sedm klepnutí ukáže místní čas ve formátu HHMM nebo rtc při neznámém �
 
 ## Instalace
 
-Číslo `240` v názvech souborů označuje rozložení paměti řady 2.4. Obsahují aplikaci **2.4.4**. Balíčky stáhněte do počítače a vyberte v START.HTM. Na disk teploměru je nekopírujte.
+Číslo `240` v názvech souborů označuje rozložení paměti řady 2.4. Obsahují aplikaci **2.5.0-rc5**. Balíčky stáhněte do počítače a vyberte v START.HTM. Na disk teploměru je nekopírujte.
 
 - **Aktualizace přes USB** používá [FIRMWARE.BIN](artifacts/FIRMWARE.BIN). Soubor vyberte v START.HTM na kartě Nastavení, klikněte na Aktualizovat a po objevení TSUPDATE povolte přenos.
 - **Aktualizace zavaděče B** používá [LOADER.BIN](artifacts/LOADER.BIN). Obnovu provádí samostatný stupeň A. Při chybě aplikace podržte tlačítko 10 s pro vstup do B. Pusťte a podržte dalších 10 s pro vstup do A. Krátké klepnutí spustí platný následující stupeň. Při držení na 2 s se měření přepne až po uvolnění.

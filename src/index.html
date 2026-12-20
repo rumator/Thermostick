@@ -107,7 +107,9 @@ main{padding:0 12px 15px}header strong{font-size:19px}header .row{gap:5px}header
 #guide td,#guide th{text-align:left;padding:7px;vertical-align:top}
 #guide th{color:var(--ink);width:32%}
 #guide tr:nth-child(odd){background:var(--bg)}
-@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}nav,button,.actions,.tools,#tip,#marker,.plot>small,#home>article:last-child,footer,#banner{display:none!important}.hero,.cards,.eventRow{break-inside:avoid}main{padding:0}}</style>
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}nav,button,.actions,.tools,#tip,#marker,.plot>small,#home>article:last-child,footer,#banner{display:none!important}.hero,.cards,.eventRow{break-inside:avoid}main{padding:0}}#power{gap:8px 18px;margin:12px 0;padding:14px 18px}#power>div:first-child{min-width:145px}#power small{color:var(--muted)}#choices{display:flex;padding:4px;background:var(--bg);border-radius:14px}#choices button{display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;color:var(--muted)}#choices button:hover{background:var(--card)}#choices [aria-pressed=true]{color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px currentColor}#powerMsg:empty{display:none}
+@media(max-width:600px){#power br{display:none}#cadence{margin-left:10px}#choices{width:100%}#choices button{flex:1;padding:8px 2px;font-size:12px;flex-direction:column}}
+</style>
 <main>
 <header><div class="row"><svg width="35" height="42" viewBox="0 0 36 42" aria-hidden="true"><rect width="36" height="42" rx="12" fill="#00776c"/><path stroke="white" stroke-width="4" stroke-linecap="round" d="M15 10v17M23 13h3M23 20h1"/><circle fill="#8cf7d9" cx="15" cy="28" r="6"/></svg><strong>ThermoStick</strong></div><nav></nav><div class="row"><button id="cs" lang="cs">Čeština</button><button id="en" lang="en">English</button><button id="night" aria-label="Theme">◐</button></div></header>
 <div class="top"><div id="banner" class="banner"></div></div>
@@ -119,7 +121,7 @@ main{padding:0 12px 15px}header strong{font-size:19px}header .row{gap:5px}header
 <aside><h2>ThermoStick</h2><p id="how" class="hint"></p><div id="error" role="alert"></div><details><summary id="previewLabel"></summary><pre id="preview"></pre></details><button class="primary" id="save"></button><div class="actions"><button id="clock"></button></div><small id="utc"></small></aside></div>
 </section>
 <section id="manual" hidden><div id="guide"></div></section>
-<section hidden id="online"></section><footer>ThermoStick · FW 2.5.0-rc4 · <span id="offline"></span></footer>
+<section hidden id="online"></section><footer>ThermoStick · FW 2.5.0-rc5 · <span id="offline"></span></footer>
 </main>
 <script>
 /*APP*/
